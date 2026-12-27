@@ -17,8 +17,11 @@ export async function view(canvas, progress) {
   const haze=0xc8d4cf;
   scene.fog=new T.FogExp2(haze,.0093);
   const sun=new T.DirectionalLight(0xffd091,6.18);
-  sun.position.set(-11,16.35,-47);
+  // Match the direction of the disc registered in Art/horizon.py.
+  const az=radians(-11.70),alt=radians(22.55);
+  const sunset=new T.Vector3(Math.sin(az)*Math.cos(alt),Math.sin(alt),-Math.cos(az)*Math.cos(alt));
   sun.target.position.set(0,0,-12);
+  sun.position.copy(sun.target.position).addScaledVector(sunset,39);
   const sh=sun.shadow;
   Object.assign(sh.camera,{left:-20,right:20,bottom:-22,top:22,near:1,far:84});
   sh.camera.updateProjectionMatrix();
@@ -84,7 +87,7 @@ export async function view(canvas, progress) {
       progress(++done/total);
     })),
     ...meshNames.map(async n=>{
-      const ab=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'.hfm?art=2');
+      const ab=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'.hfm?art='+(n==='Hills'?3:2));
       const raw=await new Response(ab.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
       if(raw.byteLength!==board.meshes[n].bytes)throw Error('Malha incompleta: '+n);
       if(!['Hills','Plate'].includes(n)){
@@ -156,7 +159,48 @@ export async function view(canvas, progress) {
     }
     mats[name]=mat;
   }
-  mats.Vista=new T.MeshBasicMaterial({map:panorama,color:new T.Color(1.6,1.41,1.27),fog:false,side:T.DoubleSide});
+  // Only the lower sky uses the panoramic view of the valley.
+  // Planar cloud coordinates have no longitude seam or singularity overhead.
+  const clearSky={value:0};
+  mats.Vista=new T.MeshBasicMaterial({map:panorama,fog:false,side:T.DoubleSide});
+  mats.Vista.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{clearSky,cloudLayer:{value:clouds}});
+    shader.vertexShader='varying vec3 skyRay;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n skyRay=position;');
+    shader.fragmentShader=`
+      varying vec3 skyRay;
+      uniform sampler2D cloudLayer;
+      uniform float clearSky;
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 dir=normalize(skyRay);
+      vec2 cloudUV=vec2(.5)+dir.xy*vec2(.225,-.44)/(1.+.76*max(0.,dir.z));
+      vec3 overcast=texture2D(cloudLayer,cloudUV).rgb;
+      vec3 vista=texture2D(map,vMapUv).rgb;
+      float horizon=1.-smoothstep(0.,.83,dir.z);
+      vec3 upper=mix(vec3(.062,.185,.462),vec3(.46,.48,.59),horizon);
+      float density=smoothstep(.17,.68,1.-overcast.g);
+      vec3 gold=mix(upper,vec3(.75,.64,.58),density*.42);
+
+      // Across the valley, two forested ridges fade into evening haze.
+      // Evaluate their silhouettes from direction, including at the rear seam.
+      vec2 h=dir.xy/max(.0001,length(dir.xy));
+      float front=smoothstep(.39,.64,dot(h,vec2(.2024,.9793)));
+      float t=atan(h.x,dir.z>.9999?1.:-h.y);
+      float grain=texture2D(cloudLayer,vec2(.5+.144*t,.43)).r-.65;
+      float grain2=texture2D(cloudLayer,vec2(.5+.147*t,.61)).r-.65;
+      // Forest canopy breaks the silhouette at two finer angular scales.
+      float treeline=texture2D(map,vec2(.5+.122*t,.784)).g-.055;
+      float crown=texture2D(map,vec2(.5+.147*t,.701)).g-.065;
+      float high=.316+.154*treeline+.046*crown+.066*sin(4.*t+.6)+.031*sin(11.*t)+.054*grain+.008*sin(28.*t)+.013*grain2;
+      float low=.222+.119*crown+.108*treeline+.054*sin(3.*t-.61)+.016*cos(14.*t)+.046*grain2+.012*grain;
+      vec3 forest=texture2D(map,vec2(.5+.14*t,.77-.35*dir.z)).rgb;
+      forest*=.75+3.7*texture2D(map,vec2(.5-.15*t,.87-.46*dir.z)).g;
+      vec3 distant=mix(gold,vec3(.142,.186,.219)+forest*.64,1.-smoothstep(high-.002,high+.002,dir.z));
+      vec3 foothills=mix(distant,vec3(.052,.078,.092)+forest,1.-smoothstep(low-.002,low+.002,dir.z));
+      vec3 clear=mix(foothills,vista,front*smoothstep(.01,.145,vMapUv.y));
+      diffuseColor.rgb*=mix(overcast,clear,clearSky);
+    `);
+  };
   function model(name){
     const geo=new T.BufferGeometry(), buf=meshes[name], slots=[];
     geo.setAttribute('position',new T.InterleavedBufferAttribute(buf,3,0));
@@ -243,7 +287,7 @@ export async function view(canvas, progress) {
   const weather=makeWeather(scene,covers.Village);
   const reflections=wetRoad(renderer,scene,mats.Rua,weapon,weather);
   const coating=coatedGlass(weapon,panorama);
-  const direction=new T.Vector3(-.207,.424,-1).normalize();
+  const direction=sunset.clone();
   for(const [n,material] of Object.entries(mats)){
     if(!n.startsWith('Car_'))weather.coat(material,board.materials[n].surface);
     if(n!=='Vista')scatter(material,direction,board.materials[n].two);
@@ -278,7 +322,7 @@ export async function view(canvas, progress) {
     }
     sunny=dusk>.18;
     const far=area==='Range';
-    mats.Vista.map=climate===1?panorama:clouds;
+    clearSky.value=dusk*(1.-r);
     mats.Vista.color.setRGB(1.16+dusk*.74,1.19+dusk*.06,1.25-dusk*.63);
     sun.color.set(0xfff5e6).lerp(new T.Color(0xffbb72),dusk);
     sun.intensity=.98+dusk*5.2;
@@ -289,7 +333,7 @@ export async function view(canvas, progress) {
     hemi.color.set(0xe9f1ff).lerp(new T.Color(0xc7d6ec),dusk);
     hemi.groundColor.set(0xe0c0a0).lerp(new T.Color(0xf4b581),dusk);
     scene.environmentIntensity=.45-dusk*.14;
-    direction.set(-.207,.424,-1).normalize().multiplyScalar(dusk);
+    direction.copy(sunset).multiplyScalar(dusk);
     scene.fog.color.set(0xc7d8e6).lerp(new T.Color(0xf7bc82),dusk*.5);
     scene.fog.density=.0082+dusk*.0011;
     renderer.toneMappingExposure=1.24-dusk*.16;
@@ -465,6 +509,7 @@ export async function view(canvas, progress) {
     const {x,y,z,yaw,pitch,aim,recoil,bob,step,reload}=p;
     const hip=1-aim, lower=Math.sin(Math.PI*reload/1.45);
     camera.position.set(x,(p.eye??1.64)+z,-y);
+    objects.Hills.position.set(x,y,camera.position.y);
     camera.rotation.set(pitch,-yaw,0,'YXZ');
     camera.fov=2*180/Math.PI*Math.atan(Math.tan(radians((88+recoil*.65)*.5))/(1+aim*((p.zoom||2)-1))/Math.max(1.12,camera.aspect));
     camera.updateProjectionMatrix();

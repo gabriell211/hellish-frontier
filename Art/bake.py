@@ -7,6 +7,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
 from serra import *
+from horizon import horizon_uv
 import village, carbine, pickup
 base = here.parent / 'Field'
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -96,19 +97,7 @@ def bake(name,fn):
         if me.materials[0].name in ('PortaAzul','PortaCedro'):
             timber_uv(uv,idx,points,a)
         if name=='Hills':
-            t=np.arctan2(points[:,:,0],points[:,:,1])
-            t=np.where(t>np.pi-.005,-np.pi,t)
-            t=np.where((t<0)&(np.max(t,axis=1)[:,None]>3),t+np.pi*2,t)
-            # Main vista facing forward, mirrored back into the valley behind the houses.
-            uv[:,:,0]=np.where(abs(t)<.91,.5+t/1.82,
-                               np.where(t>0,1-(t-.91)*.5/(np.pi-.91),(-t-.91)*.5/(np.pi-.91)))
-            cap=(np.hypot(points[:,:,0],points[:,:,1])<.001)
-            uv[:,:,0]=np.where(cap,.5*(uv[:,0,0]+uv[:,1,0])[:,None],uv[:,:,0])
-            uv[:,:,0]=np.maximum(0.,uv[:,:,0]-.059)
-            # Compress the upper sky into a spherical cap instead of an open cylinder.
-            horizontal=np.hypot(points[:,:,0],points[:,:,1])
-            spread=1+.94*np.maximum(0,1-points[:,:,2]/180)
-            uv[:,:,1]=.728-.728*np.arctan2(points[:,:,2],horizontal/spread)/(np.pi*.5)
+            uv=horizon_uv(points)
         for i,m in enumerate(me.materials):
             spec=material(m)
             mask=(slots==i)&(area>1.e-10)

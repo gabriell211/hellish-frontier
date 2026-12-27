@@ -125,7 +125,7 @@ void AHFWeather::PrepareSurfaces()
                 Instance = UMaterialInstanceDynamic::Create(Parent,this);
                 if (!Instance) continue;
                 Surfaces.Add(Instance);
-                if (Parent->GetFName()==TEXT("M_Vista")) Skyline=Instance;
+                if (Parent->GetFName()==TEXT("M_Vista_Panorama")) Skyline=Instance;
             }
             Part->SetMaterial(Slot,Instance);
         }
@@ -248,6 +248,7 @@ void AHFWeather::UpdateAtmosphere()
     const float Day=bCycle ? FMath::SmoothStep(-.18f,.31f,Solar) : (SkyMode==3 ? 0.f : 1.f);
     const float Gold=bCycle ? FMath::Max(0.f,1.f-FMath::Abs(Solar)*3.f) : (SkyMode==2 ? 1.f : 0.f);
     const float Clear=(bCycle || SkyMode==1 || SkyMode==2 || SkyMode==3) ? 1.f-Strength : 0.f;
+    const float Panorama=bCycle ? Gold*Clear : Clear;
     const float Mist=SkyMode==4 ? 1.f : 0.f;
     const float Flash=Lightning*Lightning;
     const float SunPower = (75.f + Day*(9425.f+Clear*11500.f))*(1.f-.71f*Strength)
@@ -255,8 +256,13 @@ void AHFWeather::UpdateAtmosphere()
     const FLinearColor Tint(.48f+.52f*Day,.595f+.367f*Day-.39f*Gold,.895f-.63f*Gold);
     if (Sun)
     {
-        const float Altitude = bCycle ? 13.f+48.f*FMath::Abs(Solar) : 47.f-35.f*Gold;
-        Sun->SetWorldRotation(FRotator(-Altitude,153.f+(bCycle?Cycle*180.f/UE_PI:0.f),0));
+        // Mantiqueira's disc sits at yaw -11.70°, elevation +22.55°. The
+        // directional light points from the disc into the scene. Use the
+        // panorama blend so shadows stay aligned as the sky clears.
+        constexpr float SunsetYaw=180.f-11.70f;
+        const float Altitude=FMath::Lerp(bCycle ? 13.f+48.f*FMath::Abs(Solar) : 47.f,22.55f,Panorama);
+        const float RayYaw=FMath::Lerp(bCycle ? SunsetYaw+78.f*Solar : 153.f,SunsetYaw,Panorama);
+        Sun->SetWorldRotation(FRotator(-Altitude,RayYaw,0));
         Sun->SetIntensity(SunPower+Flash*15600.f);
         Sun->SetLightSourceAngle(5.f+7.f*Strength+4.f*Mist);
         Sun->SetLightColor(Tint*(1.f-.43f*Strength)+FLinearColor(.28f,.38f,.49f)*Strength);
@@ -269,7 +275,7 @@ void AHFWeather::UpdateAtmosphere()
     }
     if (Skyline)
     {
-        Skyline->SetScalarParameterValue(TEXT("ClearSky"),Clear);
+        Skyline->SetScalarParameterValue(TEXT("ClearSky"),Panorama);
         Skyline->SetVectorParameterValue(TEXT("SkyTint"),
             FLinearColor(.39f+.61f*Day, .51f+.49f*Day-.38f*Gold, 1.f-.66f*Gold)
             *((.012f+.988f*Day)*(1.f-.53f*Gold)+1.7f*Flash));

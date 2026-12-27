@@ -29,10 +29,40 @@ for folder, file, required in [
         source=(root/'Source/HellishFrontier/HFObstacles.inl').read_text()
         for block in package['walls']:
             assert ', '.join(f'{x:.5f}f' for x in block) in source
+def check_horizon(data):
+    # Measure texture pixels per radian in both tangent directions, using the
+    # actual triangles delivered to both engines. Don't count the cap or seams.
+    points = list(struct.iter_unpack('<8f',data))
+    checks = 0
+    for i in range(0,len(points),3):
+        tri = points[i:i+3]
+        spans = []
+        for p in tri:
+            x,y,z = p[:3]
+            u,v = p[6:]
+            if y>0 and abs(math.atan2(x,y))<.85 and .1<z/175<.57:
+                spans.append((x,y,z,u,v))
+            if z>174.99:
+                assert v==0, 'Panorama reaches the zenith'
+            if y<0 and abs(u-588/1774)<.01:
+                assert abs(v-319/887)>.03, 'Duplicate sun on rear horizon'
+        if len(spans)!=3:continue
+        scale=[]
+        for j,a in enumerate(spans):
+            b=spans[j-1]
+            du,dv=abs(b[3]-a[3]),abs(b[4]-a[4])
+            if min(du,dv)<1.e-5:
+                scale.append(math.hypot(1774*du,887*dv)/math.dist(a[:3],b[:3]))
+        assert len(scale)==2 and min(scale)>.1 and max(scale)<1.05*min(scale)
+        checks+=1
+    assert checks>100
+
 total = 0
 for name,spec in scene['meshes'].items():
     raw = zlib.decompress((field/folders[name]/f'{name}.hfm').read_bytes())
     assert len(raw) == spec['bytes'] and len(raw)%96 == 0
+    if name=='Hills':
+        check_horizon(raw)
     count = sum(m['vertices'] for m in spec['sections'])
     assert count*32 == len(raw)
     for m in spec['sections']:
@@ -59,7 +89,8 @@ for tile in surfaces:
     if tile in high_detail:
         assert (w,h) == (2048,2048), (tile,w,h)
     assert png(tile+'_N') == (w,h,8,2)
-for image in ('Mantiqueira','Nuvem','Cal'):
+assert png('Mantiqueira')[:2]==(1774,887)
+for image in ('Nuvem','Cal'):
     png(image)
 assert png('Contact') == (1024,2816,8,0)
 assert png('Abrigo') == (512,1408,8,0)

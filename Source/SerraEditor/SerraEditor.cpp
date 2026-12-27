@@ -143,7 +143,8 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
                                TMap<FString,UTexture2D*>& Maps)
 {
     bool bExists;
-    UMaterial* Mat = GetAsset<UMaterial>(TEXT("M_") + Name, bExists);
+    const FString AssetName=Name==TEXT("Vista") ? TEXT("M_Vista_Panorama") : TEXT("M_")+Name;
+    UMaterial* Mat = GetAsset<UMaterial>(AssetName,bExists);
     if (!Mat || bExists) return Mat;
     const auto& RGB = Spec->GetArrayField(TEXT("tint"));
     auto* Color = Node<UMaterialExpressionConstant3Vector>(Mat, -850, -240);
@@ -161,18 +162,32 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         if (!Sky || !Clear) return nullptr;
         Mat->SetShadingModel(MSM_Unlit);
         Mat->TwoSided = true;
-        auto* Image = Node<UMaterialExpressionTextureSample>(Mat,-780,20);
+        // The overhead projection has no longitude seam or pole. Reuse its
+        // clouds as the zenith of the clear-sky panorama, tinted blue.
+        auto* Image = Node<UMaterialExpressionTextureSample>(Mat,-1720,20);
         Image->Texture = Sky;
         Image->SamplerType = SAMPLERTYPE_Color;
-        auto* Sunny = Node<UMaterialExpressionTextureSample>(Mat,-780,365);
+        Image->ConstCoordinate = 1;
+        auto* Sunny = Node<UMaterialExpressionTextureSample>(Mat,-1340,390);
         Sunny->Texture = Clear;
         Sunny->SamplerType = SAMPLERTYPE_Color;
+        Sunny->ConstCoordinate = 0;
+        auto* Blue = Node<UMaterialExpressionConstant3Vector>(Mat,-1720,365);
+        Blue->Constant = FLinearColor(.074f,.221f,.52f);
+        auto* Zenith = Node<UMaterialExpressionMultiply>(Mat,-1340,120);
+        Zenith->A.Connect(0,Image);
+        Zenith->B.Connect(0,Blue);
+        auto* Horizon = Node<UMaterialExpressionVertexColor>(Mat,-1330,790);
+        auto* Panorama = Node<UMaterialExpressionLinearInterpolate>(Mat,-975,320);
+        Panorama->A.Connect(0,Zenith);
+        Panorama->B.Connect(0,Sunny);
+        Panorama->Alpha.Connect(4,Horizon);
         auto* CloudGap = Node<UMaterialExpressionScalarParameter>(Mat,-780,570);
         CloudGap->ParameterName = TEXT("ClearSky");
         CloudGap->DefaultValue = 0.f;
         auto* SkyBlend = Node<UMaterialExpressionLinearInterpolate>(Mat,-510,215);
         SkyBlend->A.Connect(0,Image);
-        SkyBlend->B.Connect(0,Sunny);
+        SkyBlend->B.Connect(0,Panorama);
         SkyBlend->Alpha.Connect(0,CloudGap);
         auto* SkyTint = Node<UMaterialExpressionVectorParameter>(Mat,-475,-310);
         SkyTint->ParameterName = TEXT("SkyTint");
@@ -271,7 +286,11 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
                      const TMap<FString,UMaterial*>& Mats)
 {
     bool bExists;
-    UStaticMesh* Mesh = GetAsset<UStaticMesh>(TEXT("SM_") + Name,bExists);
+    // Keep the original V03 dome intact on existing installations. Only its
+    // revised panorama projection needs a new package, still from Hills.hfm.
+    const bool bHills=Name==TEXT("Hills");
+    const FString AssetName = bHills ? TEXT("SM_Hills_Panorama") : TEXT("SM_")+Name;
+    UStaticMesh* Mesh = GetAsset<UStaticMesh>(AssetName,bExists);
     if (!Mesh || bExists) return Mesh != nullptr;
     const int32 Bytes = Spec->GetIntegerField(TEXT("bytes"));
     TArray<uint8> Packed;
@@ -283,7 +302,7 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
         return false;
 
     TArray<uint8> Tones;
-    if (Name != TEXT("Plate") && Name != TEXT("Hills"))
+    if (Name != TEXT("Plate") && !bHills)
     {
         const FString File = Folder/(Name+TEXT("_AO.hfm"));
         if (!FFileHelper::LoadFileToArray(Tones,*File) || Tones.Num() != Bytes/32*3) return false;
@@ -300,7 +319,7 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
     auto Normals = Attr.GetVertexInstanceNormals();
     auto Colors = Attr.GetVertexInstanceColors();
     auto UV = Attr.GetVertexInstanceUVs();
-    UV.SetNumChannels(1);
+    UV.SetNumChannels(bHills ? 2 : 1);
     auto Slots = Attr.GetPolygonGroupMaterialSlotNames();
     int32 Offset = 0;
     TArray<FVertexInstanceID> Corners;
@@ -327,9 +346,21 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
                 const FVertexInstanceID Corner = Desc.CreateVertexInstance(Id);
                 Normals[Corner] = FVector3f(V[4],V[3],V[5]);
                 const int32 C = Offset/8*3;
-                Colors[Corner] = Tones.IsEmpty() ? FVector4f(1,1,1,1) :
-                    FVector4f(Tones[C]/255.f,Tones[C+1]/255.f,Tones[C+2]/255.f,1.f);
                 UV.Set(Corner,0,FVector2f(V[6],V[7]));
+                if (bHills)
+                {
+                    // V is still in Blender metres, before the Unreal axis swap.
+                    UV.Set(Corner,1,FVector2f(.5f+.23f*V[0]/175.f,.5f-.43f*V[1]/175.f));
+                    const float Radius=FMath::Max(1.f,FMath::Sqrt(V[0]*V[0]+V[1]*V[1]));
+                    const float Front=(.2024f*V[0]+.9793f*V[1])/Radius;
+                    const float Weight=FMath::SmoothStep(.01f,.145f,V[7])*FMath::SmoothStep(.39f,.64f,Front);
+                    Colors[Corner]=FVector4f(1,1,1,Weight);
+                }
+                else
+                {
+                    Colors[Corner] = Tones.IsEmpty() ? FVector4f(1,1,1,1) :
+                        FVector4f(Tones[C]/255.f,Tones[C+1]/255.f,Tones[C+2]/255.f,1.f);
+                }
                 Corners.Add(Corner);
             }
             Desc.CreateTriangle(Group,Corners);

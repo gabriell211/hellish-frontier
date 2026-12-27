@@ -49,9 +49,11 @@ Os passos acompanham a distância percorrida. Na vila, caminhe com e sem chuva p
 
 Para comparar os disparos, entre no arsenal com **7**, atire e alterne entre as armas com **G**. Cada uma tem seu próprio som e cadência. Use **B** para conferir o efeito do silenciador. Na [amostra de áudio](Docs/Passos-e-disparos.mp3?raw=1) a sequência é pedra seca, pedra molhada, madeira, terra, deslize, HF-07, HF-09 e HF-12.
 
+Em **Entardecer**, olhe acima da torre da igreja. O horizonte acompanha a posição dos olhos. A projeção da serra preserva a escala local da imagem e mantém o sol na mesma direção da luz do cenário. As nuvens usam coordenadas próprias no alto da cúpula. Na web, os morros atrás da vila são gerados pelo shader.
+
 O ciclo automático dura dois minutos. Na web o dia passa pelo entardecer, anoitece, tem uma pancada de chuva e clareia. Em **Tempestade**, há clarões de relâmpago e trovões com atraso. Para conferir os respingos, entre em **Explorar a vila**, avance até a porta azul e olhe para o reflexo da sacada nas pedras. Aproxime-se da picape com fones de ouvido para ouvir os pingos na lataria.
 
-[Impactos na poça](Docs/Gotas.png) · [Capô](Docs/Capo.png) · [Caixotes](Docs/Respingos.png) · [Porta azul](Docs/Porta.png) · [Coqueiro](Docs/Tronco.png) · [Entardecer](Docs/Entardecer.png)
+[Impactos na poça](Docs/Gotas.png) · [Capô](Docs/Capo.png) · [Caixotes](Docs/Respingos.png) · [Porta azul](Docs/Porta.png) · [Coqueiro](Docs/Tronco.png) · [Entardecer](Docs/Entardecer.png) · [Horizonte da serra](Docs/Horizonte.png)
 
 ## Unreal Engine 5.9 para PC
 
@@ -62,7 +64,7 @@ O projeto C++ para Windows inclui as malhas, os materiais de origem, os efeitos 
 3. Na primeira abertura, acompanhe o log de importação até `Serra assets ready` e aguarde a compilação dos shaders. O módulo SerraEditor lê `Field/scene.json`, `Field/Campus/areas.json` e `Field/Armory/arms.json` e gera os arquivos nativos em `Content/Serra/V03`.
 4. Clique em **Play**. O mapa inicial Entry é vazio. O modo de jogo coloca os edifícios, a vegetação, os obstáculos, as luzes e os alvos ao iniciar a partida.
 
-A versão 0.3 gera os arquivos em uma pasta própria na primeira execução e preserva os arquivos da versão anterior. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
+O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.3 gera os arquivos em uma pasta própria na primeira execução e preserva os arquivos da versão anterior. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
 
 **Estado da versão 0.3** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
 
@@ -138,10 +140,13 @@ node Tests/menu.cjs
 node Tests/audio.cjs
 node Tests/weather.cjs
 node Tests/walk.cjs
+node Tests/horizon.cjs
 ```
 
 `Tests/campaign.cjs` percorre as seis provas e a oficina com a simulação e o traçado de raios reais. `Tests/menu.cjs` verifica o menu, as variações de clima, o equipamento, a passagem da pista pelo teclado e os resultados depois de recarregar. `Tests/audio.cjs` observa quais amostras são de fato tocadas pelo Web Audio. Para gerar as sete miniaturas com o próprio renderizador, execute `node Tests/previews.cjs`.
 
 O teste de jogo controla o mouse e o teclado para verificar recarga, mira, contagem de acertos, reinício, pausa e controles de clima. O teste de chuva executa o código de trajetória no WebGL e compara cada ponto antes e depois do primeiro impacto, em áreas abertas e cobertas. O percurso da vila captura 26 imagens de 25 vistas, incluindo as variações de clima e de iluminação, em `captures/` para inspecionar os materiais a cada revisão. As variáveis `CHROME_PATH`, `HF_SCREENSHOTS` e `HF_WIDTH` permitem escolher o navegador, a pasta e a largura das capturas.
+
+Para recalcular apenas as coordenadas da serra em uma malha já existente, execute `python Art/horizon.py`. O teste `python Tests/scene.py` mede a proporção dos triângulos na região da paisagem. Para repetir a captura ultralarga no Linux, use `HF_WIDTH=1552 HF_HEIGHT=640 node Tests/horizon.cjs Serra Vale Topo Retorno`.
 
 As imagens `Gotas` e `Ondas` mostram a mesma poça em instantes diferentes. Para reunir as 25 vistas em uma galeria que funciona sem internet, execute `python Tools/gallery.py captures Serra-do-Sino.html` após o percurso. Use as setas para mudar de vista e clique na foto para ampliá-la.

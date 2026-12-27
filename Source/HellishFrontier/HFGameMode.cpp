@@ -39,10 +39,16 @@ namespace
         const FVector& Position = FVector::ZeroVector)
     {
         auto* Part = MakePart<UStaticMeshComponent>(World,Position);
-        Part->SetMobility(Name==TEXT("Door") ? EComponentMobility::Movable : EComponentMobility::Static);
-        Part->SetStaticMesh(FindModel(Name));
-        if (Name==TEXT("Hills")) Part->SetCastShadow(false);
-        Part->SetCollisionProfileName(TEXT("BlockAll"));
+        const bool bSky=Name==TEXT("Hills");
+        const bool bMovable=bSky || Name==TEXT("Door");
+        Part->SetMobility(bMovable ? EComponentMobility::Movable : EComponentMobility::Static);
+        Part->SetStaticMesh(FindModel(bSky ? TEXT("Hills_Panorama") : Name));
+        if (bSky)
+        {
+            Part->SetCastShadow(false);
+            Part->SetCanEverAffectNavigation(false);
+        }
+        Part->SetCollisionProfileName(bSky ? TEXT("NoCollision") : TEXT("BlockAll"));
         Part->SetGenerateOverlapEvents(false);
         Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
         if (Name==TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
@@ -188,6 +194,10 @@ int32 AHFGameMode::TargetIndex(const AActor* Actor) const
 void AHFGameMode::Sync(const FHFTraining& Session)
 {
     if (Area==INDEX_NONE) return; // StartPlay builds the campus before the first tick.
+    // Follow the camera's translation only. Turning must reveal a different
+    // part of the panorama, while walking, jumping and sliding add no parallax.
+    static const FName Horizon(TEXT("Hills"));
+    Areas.FindChecked(Horizon)->SetWorldLocation(FVector(Session.Y,Session.X,Session.Z+Session.Eye)*100.);
     if (Session.Stage!=Area || Session.Exploring!=bTour)
         SelectArea(Session.Stage,Session.Exploring);
     if (Area==2)
