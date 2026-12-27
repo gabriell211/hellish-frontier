@@ -18,7 +18,7 @@ FIELD = HERE.parent / 'Field'
 BASE = FIELD / 'Campus'
 MANIFEST = BASE / 'areas.json'
 MATERIALS = json.loads((FIELD/'scene.json').read_text())['materials']
-NAMES = ('Urban','Door','Range','Course')
+NAMES = ('Urban','Door','Range','Course','Plaza','Arena')
 SELECTED = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else NAMES
 assert SELECTED and set(SELECTED) <= set(NAMES)
 
@@ -26,7 +26,10 @@ assert SELECTED and set(SELECTED) <= set(NAMES)
 def export(name,manifest):
     import bpy
     from campus import Site, urban, door
-    if name in ('Urban','Door'):
+    if name in ('Plaza','Arena'):
+        import promenade
+        build = promenade.plaza if name=='Plaza' else promenade.arena
+    elif name in ('Urban','Door'):
         build = urban if name=='Urban' else door
     else:
         import complexo
@@ -109,6 +112,22 @@ def validate(name,data,walls,tree):
         delta=np.subtract(target,eye)
         distance=np.linalg.norm(delta)
         assert cast(eye,delta/distance)>distance-.01,(name,eye,target)
+    if name=='Plaza':
+        for z in (.11,1.64):
+            for y in (-19.88,-15,-10,-6.11):
+                clear((-80,y,z),(60,y,z))
+            for x in (-74,-44,-20,0,24,54):
+                clear((x,-19,z),(x,-5,z))
+        return
+    if name=='Arena':
+        for x in (-2.66,0,2.66):
+            clear((x,0,1.6),(x,31.62,1.6))
+        for s in (-1,1):
+            for x,y,h in ((4.2,6,1.25),(5.4,16,1.9),(4.2,25,1.25)):
+                assert abs(cast((s*x,y,2.5),(0,0,-1))-(2.5-h))<.01
+        return
+    for z in (.13,1.64):
+        clear((0,-6,z),(0,0,z))
     if name=='Urban':
         assert len(walls)>12
         for center in (-3,3):

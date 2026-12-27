@@ -1,11 +1,13 @@
 # Hellish Frontier • Serra do Sino
 
-![Seleção de setores e vista da rua de treinamento](Docs/Treino.png)
+![Combate no pátio do arsenal](Docs/Combate.png)
 
-**Circuito de treinamento para um jogador · versão 0.3.0**
-Complete seis provas para receber a confirmação do instrutor. A oficina é livre e pode ser usada a qualquer momento. A seleção de setores permite avançar, voltar e refazer uma prova sem perder as medalhas.
+**Circuito de treinamento para um jogador · versão 0.4.0**
+[Jogar no navegador](https://hellish-frontier.vercel.app/) · [Ver a praça](Docs/Praca.png) · [Ver a bancada](Docs/Bancada.png)
 
-[Danos na caminhonete e nas paredes](Docs/Danos-na-vila.mp4?raw=1) · [Chuva e tiros na vila](Docs/Chuva-e-impactos.mp4?raw=1) · [Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Poças de chuva](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô de treino](Docs/Bot.png) · [Arsenal](Docs/Arsenal.png)
+Você começa no arsenal. Escolha uma arma no menu ou aproxime-se da bancada à esquerda e pressione **E**. Teste a arma nas três placas à direita. Para entrar em combate, siga em frente pelo portão **Arena**. Saia pelos fundos da oficina para chegar à praça e explorar as demais provas. Abra o mapa com **M** para conferir sua posição ou ir direto a um setor.
+
+[Danos na caminhonete e nas paredes](Docs/Danos-na-vila.mp4?raw=1) · [Chuva e tiros na vila](Docs/Chuva-e-impactos.mp4?raw=1) · [Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Poças de chuva](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô em combate](Docs/Rajada.png) · [Arsenal](Docs/Bancada.png)
 
 As imagens e os vídeos são capturas do renderizador WebGL. Os vídeos usam passos de tempo fixos e não medem a taxa de quadros do dispositivo.
 
@@ -18,12 +20,17 @@ As imagens e os vídeos são capturas do renderizador WebGL. Os vídeos usam pas
 | 3 | [Casario](Docs/Urban.png) | Aproxime-se da porta do café ou da livraria e pressione E. Entre, acerte as duas placas e faça o mesmo no outro salão. |
 | 4 | [Pista](Docs/Course.png) | Pule a barreira com Espaço. Use E no muro, depois Ctrl antes de entrar sob a grade. Cruze a linha de chegada. |
 | 5 | Mirante | Use a mira avançada e compense a queda e o vento. As placas ficam a 40, 70 e 100 metros. |
-| 6 | Simulação | Enfrente três ondas de dois, três e três robôs. Mude de posição após o aviso de mira. O grupo final tem blindagem dupla. |
+| 6 | Arena | Enfrente três ondas de dois, três e três robôs. Mude de posição após o aviso de mira. O grupo final tem blindagem dupla. |
 | 7 | Arsenal | Teste a carabina HF-07, a submetralhadora HF-09 e o fuzil HF-12 nas três placas reutilizáveis da oficina. Use G, V e B para ajustar o equipamento. |
+| 8 | Praça | Siga as placas ao longo da avenida de 140 metros. Cada portão leva a um setor. |
 
-Os setores são selecionados pelo menu ou pelas teclas numéricas e ocupam cenas separadas. A vila original também recebe a simulação. O estande e o mirante compartilham a linha de tiro. O circuito tem cinco ambientes físicos, incluindo dois salões acessíveis no casario.
+### Combate com robôs
 
-O relógio inicia com a primeira ação de movimento ou disparo. Uma prova concluída concede até 1.000 pontos. São 400 pela conclusão, até 300 pela precisão e até 300 pelo tempo. Na pista, a sequência correta garante os 300 pontos de execução. Bronze exige terminar a prova, prata exige 700 pontos e ouro exige 850. Os melhores tempos, pontos e medalhas persistem no navegador ou no perfil local da Unreal. O progresso é independente em cada dispositivo e versão. Você pode realizar as provas em qualquer ordem.
+A arena mede 18 × 32 m. Os robôs patrulham o pátio com as três armas da oficina. A carabina dispara duas vezes por rajada, a submetralhadora dispara quatro e o fuzil de precisão dá um tiro por vez. Os robôs gastam munição e precisam recarregar. Os tiros acertam a primeira superfície no caminho. As barreiras A2 e B2 têm 1,90 m de altura. As outras quatro têm 1,25 m e podem deixar a cabeça exposta.
+
+Atravessar um portão a pé preserva a arma, os acessórios, as balas no carregador e a recarga em andamento. Os danos na rua e na caminhonete permanecem durante a caminhada. Voltar ao arsenal ou à praça recupera a vida. Reentrar na arena inicia outra tentativa a partir da primeira onda. No navegador, depois de ganhar uma medalha, escolha **Continuar a pé** para ficar no mapa ou **Próxima prova** para avançar diretamente.
+
+A cronometragem começa na entrada a pé ou, ao acessar uma prova por atalho, com o primeiro movimento ou disparo. Na arena a contagem começa imediatamente. Uma prova concluída concede até 1.000 pontos. São 400 pela conclusão, até 300 pela precisão e até 300 pelo tempo. Na pista, a sequência correta garante os 300 pontos de execução. Bronze exige terminar a prova, prata exige 700 pontos e ouro exige 850. Os melhores tempos, pontos e medalhas persistem no navegador ou no perfil local da Unreal. O progresso é independente em cada dispositivo e versão. Você pode realizar as provas em qualquer ordem.
 
 ## Comandos
 
@@ -31,7 +38,8 @@ O relógio inicia com a primeira ação de movimento ou disparo. Uma prova concl
 | --- | --- |
 | W A S D e mouse | Andar e olhar |
 | Shift, Espaço, Ctrl | Correr, saltar e deslizar |
-| E | Abrir ou fechar a porta, escalar na pista |
+| E | Escolher arma na bancada, abrir ou fechar a porta, escalar na pista |
+| M | Abrir o mapa e escolher um destino |
 | Botões esquerdo e direito | Disparar e mirar |
 | Roda do mouse com o botão direito pressionado | Aumentar ou diminuir o zoom nos rifles |
 | R | Trocar o carregador depois de disparar |
@@ -90,9 +98,9 @@ O projeto C++ para Windows inclui as malhas, os materiais de origem, os efeitos 
 
 O importador separa a carroceria, oito peças de vidro e 21 formas do pneu, do cheio ao vazio. A cada disparo, a versão nativa atualiza a colisão da peça atingida. As novas malhas usam o prefixo `SM_Pickup` e as marcas de parede usam `M_HFCrater`.
 
-Os modelos articulados usam os pacotes `SM_Body07/09/12`, `SM_Mag07/09/12`, `SM_Grip`, `SM_Support` e `SM_Silencer_Threaded`. O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.3 gera os arquivos em uma pasta própria na primeira execução e preserva os arquivos da versão anterior. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
+Os modelos articulados usam os pacotes `SM_Body07/09/12`, `SM_Mag07/09/12`, `SM_Grip`, `SM_Support` e `SM_Silencer_Threaded`. O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.4 usa as malhas novas com sufixo _Linked, as armas montadas SM_MountedBody07/09/12, SM_Arena e SM_Plaza na mesma pasta V03. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
 
-**Estado da versão 0.3** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
+**Estado da versão 0.4** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
 
 ## Prévia jogável no navegador
 
@@ -104,7 +112,7 @@ npm ci
 npm start
 ```
 
-Abra [localhost na porta 3000](http://localhost:3000/) com WebGL 2 e aceleração gráfica. O carregamento inicial transfere cerca de 175 MB. A prévia inclui controles de toque.
+Abra [localhost na porta 3000](http://localhost:3000/) com WebGL 2 e aceleração gráfica. O carregamento inicial transfere cerca de 190 MB. A prévia inclui controles de toque.
 
 O navegador usa Three.js e a simulação C++ de `HFTraining.h` compilada em WebAssembly. A interface, as luzes e a detecção dos impactos são implementadas separadamente em cada plataforma. Os dois caminhos leem a mesma geometria e as mesmas texturas. A prévia implementa iluminação própria, colisões simplificadas, reflexos, ondulações em poças, vento nas folhas e som estéreo de chuva. Na web, cada gota usa um mapa de alturas calculado na direção da chuva sobre as casas, a rua, o veículo, as copas e os obstáculos fixos. O código da Unreal calcula esses pontos por colisão com a geometria ao ativar a chuva pela primeira vez. As duas implementações lançam pequenas gotas a partir do contato e simulam a queda sob a gravidade. A Unreal também ajusta a neblina e os parâmetros de umidade nos materiais. As capturas mostram a prévia WebGL. A vegetação nativa é estática. No mirante, ambas as versões percorrem a trajetória em trechos de três metros para encontrar o primeiro contato.
 
@@ -167,6 +175,7 @@ npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node Tests/play.cjs
 node Tests/campaign.cjs
+node Tests/campus.cjs
 node Tests/menu.cjs
 node Tests/audio.cjs
 node Tests/handling.cjs

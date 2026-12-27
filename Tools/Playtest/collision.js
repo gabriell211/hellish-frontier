@@ -104,5 +104,11 @@ export function createTrace(){
     }
     return null;
   }
-  return {prepare,invalidate,cast};
+  // Same closest-triangle ordering for fire originating away from the camera.
+  function castFrom(origin,direction,distance,objects){
+    ray.set(origin,direction);
+    ray.far=distance;
+    return segment(objects);
+  }
+  return {prepare,invalidate,cast,castFrom};
 }

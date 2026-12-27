@@ -28,6 +28,10 @@ static FHFTraining Run;
 extern "C"
 {
     void begin(int Stage,int Tour) { Run.Begin(Stage);Run.Exploring=Tour!=0; }
+    void resume() { Run.Continue(); }
+    void resolveEnemy(int I,int Clear) { Run.ResolveEnemy(I,Clear!=0); }
+    float originX(int Stage) { return Run.OriginX(Stage); }
+    float originY(int Stage) { return Run.OriginY(Stage); }
     void move(float Dt,float X,float Y,float Yaw,int Sprint) { Run.Move(Dt,X,Y,Yaw,Sprint!=0); }
     void equip(int Gun,int Sight,int Quiet) { Run.Equip(Gun,Sight,Quiet!=0); }
     void adjustZoom(int Delta) { Run.AdjustZoom(Delta); }
@@ -46,7 +50,7 @@ extern "C"
     // Packed copy avoids relying on the platform's bool and struct layout.
     const float* snapshot()
     {
-        static float Values[32+6*6];
+        static float Values[32+6*10+1+FHFTraining::MaxEnemyShots*10];
         int P=0;
         #define ADD(Field) Values[P++]=static_cast<float>(Run.Field)
         ADD(Stage);ADD(Weapon);ADD(Optic);ADD(Suppressed);ADD(Hits);ADD(Goal);ADD(Shots);ADD(Rounds);
@@ -59,6 +63,18 @@ extern "C"
             const FHFMark T=Run.Target(I);
             Values[P++]=T.X;Values[P++]=T.Y;Values[P++]=T.Z;
             Values[P++]=T.Scale;Values[P++]=T.Flash;Values[P++]=T.Alive;
+            Values[P++]=float(T.Gun);Values[P++]=float(T.Ammo);
+            Values[P++]=T.Muzzle;Values[P++]=T.Reload;
+        }
+        P=32+6*10;
+        Values[P++]=float(Run.EnemyCount);
+        for (int I=0;I<Run.EnemyCount;++I)
+        {
+            const auto& S=Run.EnemyShots[I];
+            Values[P++]=float(S.Bot);Values[P++]=float(S.Gun);Values[P++]=float(S.Loss);
+            Values[P++]=S.X;Values[P++]=S.Y;Values[P++]=S.Z;
+            Values[P++]=S.AimX;Values[P++]=S.AimY;Values[P++]=S.AimZ;
+            Values[P++]=S.OnTarget;
         }
         return Values;
     }

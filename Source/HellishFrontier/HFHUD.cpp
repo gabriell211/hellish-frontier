@@ -57,7 +57,7 @@ void AHFHUD::DrawHUD()
     };
     static const TCHAR* Names[]={
         TEXT("VILA"), TEXT("ALVOS MÓVEIS"), TEXT("CASA DE TREINO"),
-        TEXT("OBSTÁCULOS"), TEXT("PRECISÃO"), TEXT("ROBÔS"), TEXT("ARSENAL")
+        TEXT("OBSTÁCULOS"), TEXT("PRECISÃO"), TEXT("ARENA"), TEXT("ARSENAL"), TEXT("PRAÇA")
     };
     static const TCHAR* Mission[]={
         TEXT("Acerte as seis placas espalhadas pela rua."),
@@ -65,19 +65,68 @@ void AHFHUD::DrawHUD()
         TEXT("Abra as duas portas com E e procure as quatro placas."),
         TEXT("Pule a barreira, escale o muro e deslize até a chegada."),
         TEXT("Use V e a roda do mouse ao mirar. Compense o vento e a queda."),
-        TEXT("Sobreviva a três ondas. Mantenha-se em movimento."),
-        TEXT("Experimente armas e acessórios. As placas ficam disponíveis.")
+        TEXT("Sobreviva a três ondas. Use as barreiras como cobertura."),
+        TEXT("Escolha uma arma à esquerda. Siga em frente para enfrentar os robôs."),
+        TEXT("Entre por um dos portões. A arena fica depois do arsenal.")
     };
     static const TCHAR* Medals[]={TEXT("—"),TEXT("BRONZE"),TEXT("PRATA"),TEXT("OURO")};
     static const TCHAR* Weapons[]={TEXT("HF-07"),TEXT("HF-09"),TEXT("HF-12")};
     const FLinearColor Warning(1.f,.19f,.085f);
+    if (Soldier->ShowingMap())
+    {
+        Box(X-536,Y-310,1072,620,FLinearColor(.006f,.009f,.011f,.96f));
+        Box(X-536,Y-310,1072,4,Amber);
+        Label(TEXT("SERRA DO SINO     /     MAPA DO TREINO"),X-500,Y-281,23,Paper);
+        Label(TEXT("M   FECHAR"),X+495,Y-276,15,Amber,1.f);
+        const auto East=[&](float WorldX){return X-140.f+(WorldX+10.f)*4.8f;};
+        const auto North=[&](float WorldY){return Y+156.f-WorldY*3.68f;};
+        const auto Click=[&](int32 Sector,float Left,float Top,float W,float H,const TCHAR* Prefix)
+        {
+            AddHitBox(FVector2D(Left,Top)*ScaleUI,FVector2D(W,H)*ScaleUI,
+                FName(*FString::Printf(TEXT("%s%d"),Prefix,Sector)),true);
+        };
+        Box(X-500,Y-234,713,484,FLinearColor(.034f,.053f,.049f,.95f));
+        for (int32 I=-80; I<=60; I+=10) Box(East(I),Y-234,.7f,484,Faint);
+        for (int32 J=-20; J<=100; J+=10) Box(X-500,North(J),713,.7f,Faint);
+        // Widths and ranges in metres. The connected plaza also has its
+        // own hit box, so a click can always bring the player to the gates.
+        constexpr float Span[]={10,14,15,7,14,18,14,140};
+        constexpr float Ends[]={34,103,15,25,103,40,8,-6};
+        for (int32 I=0; I<FHFTraining::Sectors; ++I)
+        {
+            const bool bHere=Game.Stage==I;
+            const float Left=East((I==7 ? -10.f : FHFTraining::OriginX(I))-Span[I]*.5f);
+            const float Top=North(Ends[I]);
+            const float W=Span[I]*4.8f;
+            const float H=North(I==7 ? -20.f : I==5 ? 8.f : -6.f)-Top;
+            Box(Left,Top,W,H,bHere ? FLinearColor(.54f,.27f,.042f) : FLinearColor(.09f,.16f,.14f));
+            Box(Left,Top,W,2,bHere ? Amber : Paper);
+            Label(FString::FromInt(I+1),Left+W*.5f,Top+6,16,Paper,.5f);
+            Click(I,Left,Top,W,H,TEXT("Zone"));
+            const float Row=Y-214+I*53;
+            if (bHere) Box(X+233,Row-8,276,37,Faint);
+            Label(FString::Printf(TEXT("[%d]"),I+1),X+248,Row,17,Amber);
+            Label(Names[I],X+295,Row,17,Paper);
+            Click(I,X+233,Row-8,276,37,TEXT("List"));
+        }
+        const float PlayerX=East(Game.X+FHFTraining::OriginX(Game.Stage));
+        const float PlayerY=North(Game.Y+FHFTraining::OriginY(Game.Stage));
+        const FVector Heading=Soldier->GetControlRotation().Vector().GetSafeNormal2D();
+        DrawLine(PlayerX*ScaleUI,PlayerY*ScaleUI,(PlayerX+Heading.Y*19)*ScaleUI,
+                 (PlayerY-Heading.X*19)*ScaleUI,Amber,2.f*ScaleUI);
+        Box(PlayerX-6,PlayerY-6,12,12,Shadow);
+        Box(PlayerX-4,PlayerY-4,8,8,Amber);
+        Label(TEXT("Clique em um setor ou use 1–8. A praça liga os portões e o arsenal dá acesso à arena."),
+              X,Y+266,17,Paper,.5f);
+        return;
+    }
     if (Soldier->ShowingHelp())
     {
         Box(X-380,Y-285,760,570,FLinearColor(.006f,.009f,.011f,.96f));
         Box(X-380,Y-285,760,4,Amber);
         Label(TEXT("SERRA DO SINO"),X-345,Y-256,24,Paper);
         Label(TEXT("TAB   FECHAR"),X+345,Y-250,15,Amber,1.f);
-        Label(TEXT("SELECIONE UMA ETAPA"),X-345,Y-200,14,Amber);
+        Label(TEXT("M   MAPA     /     8   PRAÇA"),X-345,Y-200,14,Amber);
         Label(TEXT("TEMPO"),X+36,Y-200,14,Paper,1.f);
         Label(TEXT("PONTOS"),X+172,Y-200,14,Paper,1.f);
         Label(TEXT("MEDALHA"),X+344,Y-200,14,Paper,1.f);
@@ -96,7 +145,7 @@ void AHFHUD::DrawHUD()
         }
         Box(X-345,Y+78,690,1,Faint);
         Label(TEXT("WASD  mover      Shift  correr      Espaço  pular      Ctrl  deslizar"),X-345,Y+94,16,Paper);
-        Label(TEXT("Mouse  atirar e mirar      R  recarregar      E  abrir e escalar"),X-345,Y+121,16,Paper);
+        Label(TEXT("Mouse  atirar e mirar     R  recarregar     E  equipar, abrir e escalar"),X-345,Y+121,16,Paper);
         Label(TEXT("Roda do mouse ao mirar  ajustar zoom da HF-07 e da HF-12"),X-345,Y+148,16,Paper);
         Label(TEXT("G  arma      V  mira      B  silenciador      H  explorar a vila"),X-345,Y+175,16,Paper);
         Label(TEXT("C  chuva      L  clima e horário      F  reiniciar      Enter  avançar"),X-345,Y+202,16,Paper);
@@ -110,6 +159,7 @@ void AHFHUD::DrawHUD()
     if (Game.Exploring) return;
     const bool bCourse=Game.Stage==3;
     const bool bWorkshop=Game.Stage==6;
+    const bool bPlaza=Game.Stage==FHFTraining::Plaza;
     const bool bBots=Game.Stage==5;
     const FString AccuracyText=FString::Printf(TEXT("%d%%"),Game.Accuracy());
 
@@ -144,7 +194,7 @@ void AHFHUD::DrawHUD()
         Box(X-255,Y+69,510,1,Faint);
         Label(bSuccess ? (bBots ? TEXT("[ENTER]  ABRIR ARSENAL") : TEXT("[ENTER]  PRÓXIMA ETAPA")) :
             TEXT("[F]  TENTAR DE NOVO"),X,Y+88,18,Accent,.5f);
-        Label(bSuccess?TEXT("[F]  Repetir     /     [TAB]  Etapas e recordes"):TEXT("[TAB]  Etapas e recordes"),
+        Label(bSuccess?TEXT("WASD   continuar a pé      F   repetir      M   mapa"):TEXT("[TAB]  Etapas e recordes"),
             X,Y+127,15,Paper,.5f);
         return;
     }
@@ -155,48 +205,72 @@ void AHFHUD::DrawHUD()
         Box(0,0,Width,9,Red);Box(0,Height-9,Width,9,Red);
         Box(0,0,9,Height,Red);Box(Width-9,0,9,Height,Red);
     }
-    Box(34,32,274,57,Panel);
-    Box(34,32,3,57,Amber);
-    Label(FString::Printf(TEXT("%02d    %s"),Game.Stage+1,Names[Game.Stage]),51,42,15,Paper);
-    const FString Count=bWorkshop ? FString::Printf(TEXT("%d"),Game.Hits) :
-        FString::Printf(TEXT("%d / %d"),Game.Hits,Game.Goal);
-    Label(Count,290,40,19,Amber,1.f);
-    const float Cell=240.f/Game.Goal;
-    for (int32 I=0; I<Game.Goal; ++I)
-        Box(52+I*Cell,72,Cell-3,4,I<Game.Hits?Amber:Faint);
+    if (bPlaza)
+    {
+        int32 Gate=0;
+        float Nearest=1000.f;
+        for (int32 I=0; I<7; ++I)
+        {
+            if (I==FHFTraining::Arena) continue;
+            const float Offset=FMath::Abs(FHFTraining::OriginX(I)-Game.X);
+            if (Offset<Nearest) {Nearest=Offset;Gate=I;}
+        }
+        const float Distance=FMath::Sqrt(Nearest*Nearest+FMath::Square(Game.Y+6.f));
+        Box(34,32,314,57,Panel);
+        Box(34,32,3,57,Amber);
+        Label(TEXT("PRAÇA   /   PORTÃO MAIS PRÓXIMO"),51,41,14,Paper);
+        Label(FString::Printf(TEXT("%s     %.0f m"),Names[Gate],Distance),51,61,17,Amber);
+    }
+    else
+    {
+        Box(34,32,274,57,Panel);
+        Box(34,32,3,57,Amber);
+        Label(FString::Printf(TEXT("%02d    %s"),Game.Stage+1,Names[Game.Stage]),51,42,15,Paper);
+        const FString Count=bWorkshop ? FString::Printf(TEXT("%d"),Game.Hits) :
+            FString::Printf(TEXT("%d / %d"),Game.Hits,Game.Goal);
+        Label(Count,290,40,19,Amber,1.f);
+        const float Cell=240.f/FMath::Max(Game.Goal,1);
+        for (int32 I=0; I<Game.Goal; ++I)
+            Box(52+I*Cell,72,Cell-3,4,I<Game.Hits?Amber:Faint);
 
-    Box(Width-260,32,226,57,Panel);
-    Label(TEXT("TEMPO"),Width-244,39,13,Paper);
-    Label(Clock(Game.Seconds),Width-244,57,20,Amber);
-    Label(bCourse ? TEXT("DISTÂNCIA") : TEXT("PRECISÃO"),Width-49,39,13,Paper,1.f);
-    Label(bCourse ? FString::Printf(TEXT("%.1f m"),FMath::Max(0.f,Game.Y)) : AccuracyText,
-          Width-49,57,20,Paper,1.f);
+        Box(Width-260,32,226,57,Panel);
+        Label(TEXT("TEMPO"),Width-244,39,13,Paper);
+        Label(Clock(Game.Seconds),Width-244,57,20,Amber);
+        Label(bCourse ? TEXT("DISTÂNCIA") : TEXT("PRECISÃO"),Width-49,39,13,Paper,1.f);
+        Label(bCourse ? FString::Printf(TEXT("%.1f m"),FMath::Max(0.f,Game.Y)) : AccuracyText,
+              Width-49,57,20,Paper,1.f);
 
+    }
     if (bBots)
     {
-        if (Game.Threat()>=0)
-            Strip(TEXT("Na mira do robô! Desvie ou deslize."),Y+102);
+        const int32 Threat=Game.Threat();
+        if (Threat>=0)
+            Strip(FString::Printf(TEXT("%s na sua direção. Procure cobertura!"),
+                Weapons[Game.Target(Threat).Gun]),Y+102);
         Box(34,99,274,46,Panel);
         Label(FString::Printf(TEXT("ONDA %d / 3"),Game.Wave),52,105,15,Amber);
         Label(FString::Printf(TEXT("VIDA  %d"),Game.Health),290,105,15,Paper,1.f);
         Box(52,131,238,4,Faint);
         Box(52,131,2.38f*Game.Health,4,Game.Health<35 ? Warning : Amber);
     }
-    if (!Game.Running || bWorkshop)
+    if (!Game.Running || bWorkshop || bPlaza)
     {
         Box(X-383,Height-116,766,84,Panel);
         Label(Game.Stage==4 && Game.Weapon==1 ? TEXT("Troque de arma com G para ajustar o zoom.") :
             Mission[Game.Stage],X,Height-101,18,Amber,.5f);
-        Label(TEXT("1–7  etapas     G  arma     V  mira     B  silenciador     H  explorar     TAB  controles"),
+        Label(TEXT("M  mapa    G  arma    V  mira    B  silenciador    H  explorar    TAB  controles"),
             X,Height-67,15,Paper,.5f);
     }
-    else Label(TEXT("[TAB]  Etapas e controles"),36,Height-58,15,Paper);
+    else Label(TEXT("[M]  Mapa     [TAB]  Controles"),36,Height-58,15,Paper);
 
     if (Game.Prompt)
     {
         static const TCHAR* Hints[]={TEXT(""),TEXT("[E]   Abrir porta"),TEXT("[E]   Fechar porta"),
             TEXT("[ESPAÇO]   Pular"),TEXT("[E]   Escalar"),TEXT("[CTRL]   Deslizar")};
-        Strip(Hints[Game.Prompt],Y+102);
+        if (Game.Prompt==6)
+            Strip(FString::Printf(TEXT("[E]   Equipar %s"),Weapons[Soldier->DisplayWeapon()]),Y+102);
+        else if (Game.Prompt>0 && Game.Prompt<static_cast<int32>(UE_ARRAY_COUNT(Hints)))
+            Strip(Hints[Game.Prompt],Y+102);
     }
     if (bCourse) return;
     Box(Width-222,Height-120,188,88,Panel);
@@ -263,4 +337,12 @@ void AHFHUD::DrawHUD()
         for (int32 B : {-1,1})
             DrawLine((X+8*A)*ScaleUI,(Y+8*B)*ScaleUI,(X+16*A)*ScaleUI,(Y+16*B)*ScaleUI,Marker,3.f*ScaleUI);
     }
+}
+
+void AHFHUD::NotifyHitBoxClick(FName BoxName)
+{
+    Super::NotifyHitBoxClick(BoxName);
+    const FString Name=BoxName.ToString();
+    if (!Name.StartsWith(TEXT("Zone")) && !Name.StartsWith(TEXT("List"))) return;
+    if (auto* Soldier=Cast<AHFCharacter>(GetOwningPawn())) Soldier->Visit(FCString::Atoi(*Name.Mid(4)));
 }

@@ -1,6 +1,8 @@
 #include "HFGameMode.h"
 
 #include "HFCharacter.h"
+#include "HFCampus.h"
+#include "HFSentry.h"
 #include "HFHUD.h"
 #include "HFImpacts.h"
 #include "HFPickup.h"
@@ -44,7 +46,10 @@ namespace
         const bool bSky=Name==TEXT("Hills");
         const bool bMovable=bSky || Name==TEXT("Door");
         Part->SetMobility(bMovable ? EComponentMobility::Movable : EComponentMobility::Static);
-        Part->SetStaticMesh(FindModel(bSky ? TEXT("Hills_Panorama") : Name));
+        const bool bLinked=Name==TEXT("Range") || Name==TEXT("Course") || Name==TEXT("Outpost") ||
+            Name==TEXT("Urban") || Name==TEXT("Workshop");
+        Part->SetStaticMesh(FindModel(bSky ? TEXT("Hills_Panorama") :
+            bLinked ? Name+TEXT("_Linked") : Name));
         if (bSky)
         {
             Part->SetCastShadow(false);
@@ -52,7 +57,7 @@ namespace
         }
         Part->SetCollisionProfileName(bSky ? TEXT("NoCollision") : TEXT("BlockAll"));
         Part->SetGenerateOverlapEvents(false);
-        Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
+        if (Name!=TEXT("Workshop")) Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
         if (Name==TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
         if (Name==TEXT("Range")) Part->GetOwner()->Tags.Add(TEXT("HFRange"));
         Part->RegisterComponent();
@@ -104,34 +109,57 @@ void AHFGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
     Super::InitGame(MapName, Options, ErrorMessage);
     Areas.Add(TEXT("Outpost"),Place(GetWorld(),TEXT("Outpost")));
-    GetWorld()->SpawnActor<APlayerStart>(FVector(0,0,92),FRotator::ZeroRotator);
+    GetWorld()->SpawnActor<APlayerStart>(HFCampus::Point(6,0,0,.92f),FRotator::ZeroRotator);
 }
 
 void AHFGameMode::StartPlay()
 {
     UWorld* World = GetWorld();
+    // One physical campus. Both ranges share their asset, each in its own
+    // lane. Only the scored targets change when the player crosses a gate.
     for (const TCHAR* Name : {TEXT("Village"),TEXT("Stands"),TEXT("Hills"),
-         TEXT("Palms"),TEXT("Range"),TEXT("Urban"),TEXT("Course"),TEXT("Workshop")})
-        Areas.Add(FName(Name),Place(World,Name));
-    Doors.Add(Place(World,TEXT("Door"),FVector(600,-380,0)));
-    Doors.Add(Place(World,TEXT("Door"),FVector(600,220,0)));
+         TEXT("Palms"),TEXT("Plaza")}) Areas.Add(FName(Name),Place(World,Name));
+    Areas.Add(TEXT("Range"),Place(World,TEXT("Range"),HFCampus::Point(1)));
+    Areas.Add(TEXT("Urban"),Place(World,TEXT("Urban"),HFCampus::Point(2)));
+    Areas.Add(TEXT("Course"),Place(World,TEXT("Course"),HFCampus::Point(3)));
+    Areas.Add(TEXT("Precision"),Place(World,TEXT("Range"),HFCampus::Point(4)));
+    Areas.Add(TEXT("Arena"),Place(World,TEXT("Arena"),HFCampus::Point(5)));
+    Areas.Add(TEXT("Workshop"),Place(World,TEXT("Workshop"),HFCampus::Point(6)));
+    // Seal the open clerestory with glass. It transmits daylight, but also
+    // receives a real visibility hit so rain stops above the display cases.
+    auto* Glass=MakePart<UStaticMeshComponent>(World,HFCampus::Point(6,0.f,1.f,4.17f));
+    Glass->SetMobility(EComponentMobility::Static);
+    Glass->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Glass->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_Parabrisa.M_Parabrisa")));
+    Glass->SetWorldScale3D(FVector(14.04,2.06,.026));
+    Glass->SetCollisionProfileName(TEXT("BlockAll"));
+    Glass->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Glass->SetGenerateOverlapEvents(false);
+    Glass->RegisterComponent();
+    Doors.Add(Place(World,TEXT("Door"),HFCampus::Point(2,-3.8f,6)));
+    Doors.Add(Place(World,TEXT("Door"),HFCampus::Point(2,2.2f,6)));
     Plate=FindModel(TEXT("Plate"));
-    Bot=FindModel(TEXT("Bot"));
-    for (int32 Side : {-1,1})
+    for (int32 I=0; I<3; ++I) Sentries.Add(World->SpawnActor<AHFSentry>());
+    const auto Illuminate=[World](const FVector& Position,float Strength,float Radius,FLinearColor Tint)
     {
-        auto* Lamp = MakePart<UPointLightComponent>(World,FVector(220,Side*165,296));
+        auto* Lamp=MakePart<UPointLightComponent>(World,Position);
         Lamp->SetMobility(EComponentMobility::Movable);
-        Lamp->SetAttenuationRadius(850.f);
-        Lamp->SetLightColor(FLinearColor(1.f,.79f,.57f));
-        Lamp->SetIntensity(16500.f);
+        Lamp->SetAttenuationRadius(Radius);
+        Lamp->SetLightColor(Tint);
+        Lamp->SetIntensity(Strength);
         Lamp->SetCastShadow(false);
         Lamp->RegisterComponent();
-        RoomLights.Add(Lamp);
+    };
+    for (int32 Side : {-1,1})
+    {
+        Illuminate(HFCampus::Point(6,-4.f+Side*1.94f,1.95f,2.68f),7300.f,480.f,FLinearColor(1.f,.78f,.56f));
+        Illuminate(HFCampus::Point(6,3.4f+Side*1.28f,4.2f,3.1f),8200.f,560.f,FLinearColor(.71f,.86f,1.f));
+        Illuminate(HFCampus::Point(5,Side*8.68f,23.f,6.40f),39000.f,1450.f,FLinearColor(.79f,.84f,1.f));
     }
     Pickup=World->SpawnActor<AHFPickup>();
     Weather=Morning(World);
     Impacts=World->SpawnActor<AHFImpacts>();
-    SelectArea(0,false);
+    SelectArea(6,false);
     Super::StartPlay();
 }
 
@@ -142,34 +170,17 @@ void AHFGameMode::ResetDamage()
 {
     if (Impacts) Impacts->Clear();
     if (Pickup) Pickup->Restore();
+    for (AHFSentry* Sentry : Sentries) if (Sentry) Sentry->Hide();
+    for (UStaticMeshComponent* Door : Doors) Door->SetWorldRotation(FRotator::ZeroRotator);
 }
 
 void AHFGameMode::SelectArea(int32 Stage, bool bExplore)
 {
     Area=Stage;
     bTour=bExplore;
-    const bool bVillage = Stage==0 || Stage==5;
-    if (Pickup)
-    {
-        Pickup->SetActorHiddenInGame(!bVillage);
-        Pickup->SetActorEnableCollision(bVillage);
-    }
-    for (auto& Pair : Areas)
-    {
-        const FName Id = Pair.Key;
-        const bool bShow = Id==TEXT("Hills") ||
-            (bVillage && (Id==TEXT("Village") || Id==TEXT("Outpost") ||
-                          Id==TEXT("Palms"))) ||
-            (Stage==0 && !bExplore && Id==TEXT("Stands")) ||
-            ((Stage==1 || Stage==4) && Id==TEXT("Range")) ||
-            (Stage==2 && Id==TEXT("Urban")) ||
-            (Stage==3 && Id==TEXT("Course")) ||
-            (Stage==6 && Id==TEXT("Workshop"));
-        // Leaves and trunks now receive both rain and projectile queries.
-        Show(Pair.Value,bShow,Id!=TEXT("Hills"));
-    }
-    for (UPointLightComponent* Lamp : RoomLights) Lamp->SetVisibility(Stage==6);
-    for (UStaticMeshComponent* Door : Doors) Show(Door,Stage==2,true);
+    Show(Areas.FindChecked(TEXT("Stands")),Stage==0 && !bExplore,true);
+    if (Stage!=5)
+        for (AHFSentry* Sentry : Sentries) if (Sentry) Sentry->Hide();
     if (Weather) Weather->ChangeStage(Stage);
 }
 
@@ -204,6 +215,11 @@ void AHFGameMode::AddTarget()
 
 int32 AHFGameMode::TargetIndex(const AActor* Actor) const
 {
+    if (Area==5)
+    {
+        for (int32 I=0; I<Sentries.Num(); ++I) if (Sentries[I].Get()==Actor) return I;
+        return INDEX_NONE;
+    }
     for (int32 I=0; I<Targets.Num(); ++I)
         if (Actor==Targets[I]->GetOwner()) return I;
     return INDEX_NONE;
@@ -215,14 +231,34 @@ void AHFGameMode::Sync(const FHFTraining& Session)
     // Follow the camera's translation only. Turning must reveal a different
     // part of the panorama, while walking, jumping and sliding add no parallax.
     static const FName Horizon(TEXT("Hills"));
-    Areas.FindChecked(Horizon)->SetWorldLocation(FVector(Session.Y,Session.X,Session.Z+Session.Eye)*100.);
+    const FVector Eye=HFCampus::Eye(Session);
+    Areas.FindChecked(Horizon)->SetWorldLocation(Eye);
     if (Session.Stage!=Area || Session.Exploring!=bTour)
         SelectArea(Session.Stage,Session.Exploring);
     if (Area==2)
         for (int32 I=0; I<Doors.Num(); ++I)
             Doors[I]->SetWorldRotation(FRotator(0,-90.f*Session.Door[I],0));
 
-    const int32 Desired = bTour ? 0 : Session.Count();
+    if (Area==5 || Area==6)
+    {
+        for (int32 I=0; I<Sentries.Num(); ++I)
+        {
+            if (!Sentries[I]) continue;
+            if (Area==5) Sentries[I]->Present(Session.Target(I),Eye,false);
+            else if (I<2)
+            {
+                // Through the open doorway the first patrol is visible, but
+                // combat only starts once the player enters the arena.
+                FHFMark Guard{};
+                Guard.X=I ? 2.f : -2.f;
+                Guard.Y=I ? 18.f : 11.f;
+                Guard.Alive=true;
+                Guard.Gun=I;
+                Sentries[I]->Present(Guard,Eye,true);
+            }
+        }
+    }
+    const int32 Desired = (bTour || Area==5) ? 0 : Session.Count();
     while (Targets.Num()<Desired) AddTarget();
     for (int32 I=0; I<Targets.Num(); ++I)
     {
@@ -233,24 +269,18 @@ void AHFGameMode::Sync(const FHFTraining& Session)
         const bool bAlive=I<Desired && Mark.Alive;
         if (Face->GetOwner()->IsHidden()==bAlive)
             Show(Face,bAlive,true);
-        const bool bGlow=bAlive && Mark.Flash>0.f && (Area==5 || Area==6);
+        const bool bGlow=bAlive && Mark.Flash>0.f && Area==6;
         const bool bPost=bAlive && (Area==1 || Area==2 || Area==4 || Area==6);
         Glow->SetVisibility(bGlow);
         Post->SetVisibility(bPost);
         if (!bAlive) continue;
-        const FVector Position = FVector(Mark.Y,Mark.X,Mark.Z)*100.;
-        const bool bBot=Area==5;
-        UStaticMesh* Model = bBot ? Bot.Get() : Plate.Get();
-        if (Face->GetStaticMesh()!=Model) Face->SetStaticMesh(Model);
-        const float Facing=bBot ? static_cast<float>(
-            FVector(Mark.Y-Session.Y,Mark.X-Session.X,0).Rotation().Yaw) : 0.f;
-        Face->SetWorldTransform(FTransform(FRotator(0,Facing,0),Position,FVector(Mark.Scale)));
+        const FVector Position=HFCampus::Point(Area,Mark.X,Mark.Y,Mark.Z);
+        if (Face->GetStaticMesh()!=Plate.Get()) Face->SetStaticMesh(Plate.Get());
+        Face->SetWorldTransform(FTransform(FQuat::Identity,Position,FVector(Mark.Scale)));
         if (bGlow)
         {
-            Glow->SetWorldLocation(bBot ?
-                Face->GetComponentTransform().TransformPosition(FVector(-72,-31,115)) :
-                Position+FVector(-12,0,0));
-            Glow->SetIntensity(bBot ? 4000.f : 600.f*Mark.Flash/.35f);
+            Glow->SetWorldLocation(Position+FVector(-12,0,0));
+            Glow->SetIntensity(600.f*Mark.Flash/.35f);
         }
         if (bPost)
         {
@@ -258,5 +288,17 @@ void AHFGameMode::Sync(const FHFTraining& Session)
             Post->SetWorldLocation(Position+FVector(8,0,-50.f*Height));
             Post->SetWorldScale3D(FVector(.041,.041,Height));
         }
+    }
+}
+
+void AHFGameMode::ResolveEnemyShots(FHFTraining& Session)
+{
+    if (Session.Stage!=5 || Area!=5) return;
+    for (int32 I=0; I<Session.EnemyCount; ++I)
+    {
+        const FHFEnemyShot& Shot=Session.EnemyShots[I];
+        auto* Sentry=Sentries.IsValidIndex(Shot.Bot) ? Sentries[Shot.Bot].Get() : nullptr;
+        const bool bClear=Sentry && Sentry->Fire(Shot,Impacts,Weather && Weather->IsRaining());
+        Session.ResolveEnemy(I,bClear);
     }
 }

@@ -1,11 +1,12 @@
-"""Serra armory, an open-sided repair bay and three enclosed test lanes."""
+"""Serra armory. Covered workshop connecting the avenue to the combat yard."""
 from math import pi
 import bpy
 from mathutils import Matrix
 import carbine
 import novo_armas
 from novo_model import Model, X,Y,Z,mat,rot
-from village import Mason
+from campus import Site
+from complexo import arrows, stripe
 from supply import crate
 
 METAL='Cinta'
@@ -71,17 +72,6 @@ def structure(p):
             p.rail(METAL,(side*3847,y,2697),(side*2903,y,3460),97,117)
             for i in range(5):
                 p.rail(METAL,(side*768*i,y,3571),(side*768*(i+1),y,4021-i*76),61,64)
-    b('Cal',(0,-2870,1867),(8360,191,3850))
-    b(DARK,(0,-2750,1500),(3390,132,3040))
-    for k in range(26):
-        b('CaixaGasta',(0,-2669,79+108*k),(3250,45,103),8)
-    for s in SIGNS:
-        b(EDGE,(s*1640,-2634,1520),(112,155,3038),12)
-        b(RED,(s*1811,-2756,1570),(141,60,502),12)
-    b(DARK,(0,-2665,3008),(3617,248,283),21)
-    b(LAMP,(0,-2528,3020),(812,35,62))
-    b(METAL,(0,-2626,1512),(1147,47,564),8)
-    p.text(PAINT,'HF-04',(0,-2601,1512),-X,Z,196,30)
     # Floor safety stripes, inlaid service channels and bolts.
     for s in SIGNS:
         for j in range(12):
@@ -96,49 +86,80 @@ def structure(p):
             b(DARK,(180*i,y,5),(57,68,3),0,rot(-.32,'Z'))
 
 
-def range_wall(p):
-    b=p.box
-    b('Barro',(0,5598,1970),(8370,196,3940))
-    b('Reparo',(0,5449,676),(8150,139,1352))
-    for x in (-2200,-750,750,2200):
-        b(METAL,(x,5380,1532),(91,204,3027))
-        b(EDGE,(x,5279,1524),(119,27,3037))
-        for i in range(12):
-            p.pin(DARK,(x,5257,197+229*i),Y,17,24,6)
-    for n,x in enumerate((-1450,0,1450)):
-        b(DARK,(x,5375,1490),(1320,79,2750))
-        for j in range(13):
-            b('Ferro' if j%2 else METAL,(x,5277,198+j*169),(1276,154,164),7,rot(.17))
-            b(BLACK,(x,5182,241+j*169),(1269,62,40))
-        for s in SIGNS:
-            b(YELLOW,(x+615*s,5183,1539),(22,54,1606))
-            for j in range(6):
-                b(BLACK,(x+616*s,5151,829+j*271),(22,12,106))
-        b('CaixaGasta',(x,5308,2591),(1257,157,421),11)
-        b(BLACK,(x,5210,2592),(751,40,336),9)
-        p.text(PAINT,'0'+str(n+1),(x,5188,2592),X,Z,196,26)
+def portals(m):
+    # Keep a six-metre clear lane end to end, even below the shutter rails.
+    for y,sign,title in ((-5.84,-1,'OFICINA'),(7.85,1,'ARENA')):
+        m.frame(0,y)
         for side in SIGNS:
-            b(RED,(x+498*side,5223,2592),(61,34,221),9)
-        # Suspended industrial task lamps with side hoods.
-        for d in SIGNS:
-            p.pipe(METAL,(x+d*417,4420,3444),(x+d*417,4420,2799),12,6)
-        b(DARK,(x,4420,2777),(1040,242,112),17)
-        b(WHITE,(x,4420,2710),(1018,202,41),8)
-        for d in SIGNS:
-            p.pipe(LAMP,(x-459,4420+d*63,2670),(x+459,4420+d*63,2670),26,10)
-    # Folded equipment lockers on the outer edges of the backstop.
-    for s in SIGNS:
+            x=side*5.08
+            m.box('Reparo',x,0,1.812,4.077,.272,3.652)
+            m.box('Pedra',x,0,.292,4.126,.361,.587)
+            m.box('Cal',x,0,3.451,4.186,.367,.391)
+            m.box(METAL,3.1*side,0,1.79,.195,.451,3.581)
+            for k in range(10):
+                m.box(PAINT,3.103*side,0,.327+k*.211,.191,.463,.08)
+        m.box(METAL,0,0,3.331,6.29,.401,.802)
+        m.box(DARK,0,0,2.885,6.149,.482,.115)
         for i in range(3):
-            x=s*(2584+431*i)
-            b(METAL,(x,5131,1247),(423,577,2490),6)
-            b('CaixaVerde',(x,4824,1247),(403,43,2448),8)
-            for j in range(7):
-                b(DARK,(x,4799,2226-39*j),(252,17,21),4)
-            b(BLACK,(x+126,4796,1252),(62,37,236),8)
-            b(EDGE,(x+123,4766,1267),(19,48,160),4)
-            b(PAINT,(x,4796,1811),(148,14,68))
-    for z in (3063,3200):
-        p.pipe(EDGE,(-3844,5294,z),(3844,5294,z),31,10)
+            m.box(EDGE,0,0,2.851-i*.059,6.061,.328,.049)
+        # Both sides read correctly, including when returning to the square.
+        for face in (1,-1):
+            m.c=face
+            word=title if face==1 else ('PRAÇA' if sign<0 else 'ARSENAL')
+            m.plaque(word,0,-.242,3.172,3.659,.47,'Indigo','Giz')
+            for s in SIGNS:
+                stripe(m,s*2.437,-.217,3.172,1.066,.367)
+                m.box(LAMP,s*2.489,-.272,2.911,.532,.061,.051)
+    m.frame(0,0)
+    # Shallow lockers and a folded steel backstop, recessed into the
+    # returns either side of the open portal.
+    for sign,title in ((-1,'RESERVA'),(1,'CALIBRAGEM')):
+        x=sign*5.006
+        m.box(DARK,x,7.692,1.609,3.421,.053,2.981)
+        m.box(EDGE,x,7.653,3.026,3.43,.082,.124)
+        m.plaque(title,x,7.643,2.727,2.943,.383,'Indigo','Marca')
+        for t in SIGNS:
+            m.box(METAL,x+t*1.644,7.642,1.47,.131,.101,2.812)
+            for k in range(5):
+                m.rod(EDGE,(x+t*1.644,7.599,.35+.521*k),
+                      (x+t*1.644,7.57,.35+.521*k),.022,6)
+    for i in range(5):
+        x=-5.006+(i-2)*.611
+        m.box(OLIVE,x,7.628,1.329,.591,.082,2.101)
+        for z in (.451,2.069):
+            for k in range(4):
+                m.box(BLACK,x,7.584,z+k*.062,.376,.026,.023)
+        m.box(WHITE,x,7.576,1.729,.224,.024,.121)
+        m.label('0'+str(i+1),x,7.558,1.73,.074,DARK,.193)
+        m.box(DARK,x+.207,7.583,1.227,.073,.021,.241)
+        m.box(EDGE,x+.213,7.556,1.227,.041,.044,.173)
+        for z in (.559,1.711):
+            m.box(METAL,x-.266,7.579,z,.046,.053,.122)
+    for i in range(14):
+        m.box('Ferro' if i%3 else METAL,5.006,7.624,.322+i*.151,3.123,.111,.135,slope=.369)
+        m.box(BLACK,5.006,7.566,.271+i*.151,3.123,.015,.028)
+    stripe(m,5.006,7.604,2.443,3.114,.117)
+    # Distinct floor channel for the central route.
+    for y in (-4.5,-3.6,-.6,.25,3.2,4.1,6.6,7.5):
+        arrows(m,0,y,.022,.712,True,True)
+    for side in SIGNS:
+        for i in range(16):
+            m.box(PAINT,side*1.503,-5.152+.821*i,.014,.032,.562,.009)
+    for x,name in ((-3.981,'ARMAMENTO'),(3.524,'TESTE')):
+        for s in SIGNS:
+            m.rod(METAL,(x+s*1.16,1.68,2.739),(x+s*1.16,1.68,3.462),.013,7)
+        m.plaque(name,x,1.675,2.544,2.719,.394,'Ferro','Marca')
+    for i in range(3):
+        x=2.25+i*1.15
+        m.box(METAL,x,5.398,.019,.588,.455,.045)
+        m.box(METAL,x,5.398,.652,.056,.073,1.278)
+        m.box(RED,x,5.398,.431,.063,.08,.119)
+        m.plaque('0'+str(i+1),x,5.32,.698,.375,.251,'Ferro')
+    for s in SIGNS:
+        for y in (-4.9,-3.75,4.324,5.43,6.5):
+            for k in range(2 if y in (-4.9,5.43) else 1):
+                crate(m,s*6.335,y,k,int(abs(y*5))+k)
+    m.frame(0,0)
 
 
 def counter(p):
@@ -206,7 +227,7 @@ def displays():
             if obj.name.startswith('HF_Support'):
                 bpy.data.objects.remove(obj,do_unlink=True)
                 continue
-            obj.matrix_world=(Matrix.Translation((x-length*.5,2.144,1.178)) @
+            obj.matrix_world=(Matrix.Translation((x-4-length*.5,2.144,1.178)) @
                               Matrix.Rotation(-pi*.5,4,'Z'))
 
 
@@ -215,7 +236,7 @@ def storage(p):
     # Wall benches and metal tool racks are in the player's turning envelope,
     # outside of the walkable strip. Racks on the left and right differ.
     for side in SIGNS:
-        x=side*3520
+        x=side*6410
         for y in (-1870,-395,1169,2754):
             b(METAL,(x,y,1152),(643,1324,2284),19)
             for height in (192,696,1200,1704,2218):
@@ -227,48 +248,37 @@ def storage(p):
         for y in (-2540,-1114,431,1986,3493):
             for shift in (-1,1):
                 b(EDGE,(x+shift*405,y,1273),(79,67,2546))
-    # A perforated wall rack, spanners, hammers and reels at the back.
+    # Perforated tool boards behind the ammunition drawers.
     for side in SIGNS:
-        x=side*2665
-        b(WOOD,(x,-2205,892),(1569,752,127),15)
-        for dx in SIGNS:
-            b(METAL,(x+dx*638,-2210,428),(119,526,857),12)
-        b(METAL,(x,-2614,1652),(1688,129,1247),13)
-        for j in range(11):
-            b(BLACK,(x,-2545,1116+107*j),(1553,30,21))
-        for j in range(7):
-            cx=x-622+j*201
-            length=477-j*39
-            b(EDGE,(cx,-2492,2064-length/2),(39,30,length),8)
-            p.ring(EDGE,(cx,-2493,2064),Y,54,30,32,4,12)
-            p.ring(EDGE,(cx,-2493,2064-length),Y,48,27,32,4,12)
-            p.pin(YELLOW,(cx,-2501,2058),Y,14,109,8)
-        for j in range(5):
-            cx=x-572+j*125
-            b('Car_Polymer',(cx,-2481,1364),(49,56,211),12)
-            p.pin(EDGE,(cx,-2481,1201),Z,9,149,7)
-            b(RED,(cx,-2481,1441),(54,60,32))
-        for j in range(3):
-            p.pin('Car_Barrel',(x+219+j*144,-2204,1062),Z,51,212,12)
-            p.pin(RED,(x+219+j*144,-2204,1111),Z,51.8,64,12)
-            p.pin(EDGE,(x+219+j*144,-2204,1175),Z,32,19,12)
-        b(METAL,(x-382,-2112,1029),(426,256,145),14)
-        b(RED,(x-382,-2112,1104),(434,269,54),11)
-        for j in SIGNS:
-            b(EDGE,(x-382+j*141,-1974,1080),(38,18,58))
-    m=Mason()
-    for side in SIGNS:
-        for j in range(2):
-            for k in range(1+j):
-                crate(m,side*(2.657+j*.891),4.227,k,3+j+k)
-    m.finish()
+        x=side*6385
+        b(METAL,(x,733,2736),(175,6009,798),13)
+        for i in range(7):
+            b(BLACK,(x-side*84,733,2437+99*i),(30,5936,22))
+        for j in range(21):
+            y=-2054+j*278
+            length=374-j%5*39
+            q=x-149*side
+            b(EDGE,(q,y,2994-length/2),(29,33,length),7)
+            p.ring(EDGE,(q,y,2994),X,47,26,33,4,12)
+            p.ring(EDGE,(q,y,2994-length),X,39,24,33,4,12)
+            p.pin(YELLOW,(q,y,2994),X,13,109,8)
 
 
 def build():
-    p=Model('Oficina')
-    structure(p)
-    range_wall(p)
-    counter(p)
-    storage(p)
-    p.commit()
+    # Reuse the original trussed hall. Stretch only the building shell, so
+    # the service bench, weapons, labels and hand tools retain their scale.
+    shell=Model('Oficina')
+    structure(shell)
+    obj=shell.commit()
+    obj.scale=(1.716,1.626,1)
+    obj.location.y=-1.16
+    rack=Model('Ferramentas')
+    storage(rack)
+    rack.commit()
+    bench=Model('Bancada')
+    counter(bench)
+    bench.commit().location.x=-4
+    m=Site()
+    portals(m)
+    m.finish()
     displays()

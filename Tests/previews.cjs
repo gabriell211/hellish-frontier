@@ -16,7 +16,7 @@ const {resolve}=require('node:path');
     });
     const cameras=[
       [0,0,0,0,.135,0,1],[1,0,4,0,.03,0,0],[2,0,-1,0,.178,0,1],[3,0,.6,0,.012,0,0],
-      [4,-4.3,31,0,.045,0,1],[5,-1.47,4.2,0,-.14,.2,0],[6,0,1.2,0,-.16,0,0]
+      [4,-4.3,31,0,.045,0,1],[5,.28,8.93,-.835,-.18,0,0],[6,-2.1,-.7,-.54,-.08,0,0]
     ];
     for(const pose of cameras){
       if(process.argv.length>2&&!process.argv.slice(2).includes(String(pose[0])))continue;

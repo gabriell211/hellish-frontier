@@ -5,7 +5,10 @@ const root=process.env.HF_URL||'http://localhost:3000';
 const errors=[],warnings=[];
 const stub=`export async function view(){
  return {frame(p){window.drawn=p},climateState(){return {rain:0}},resize(){},location(){},
-         setRain(){},sky(){},shoot(){return -1}};
+         setRain(){},sky(){},shoot(){return -1},
+         resolveShots(core,p,report){p.incoming.forEach((event,i)=>{
+           core.resolveEnemy(i,1);report(event,event.onTarget);
+         })}};
 }`;
 async function create(browser,mobile=false){
  const page=await browser.newPage({isMobile:mobile,hasTouch:mobile,viewport:mobile?{width:390,height:844}:{width:1024,height:600}});
@@ -39,7 +42,7 @@ async function create(browser,mobile=false){
  await page.goto(root);
  await page.waitForSelector('#start:enabled');
  if(mobile)await page.tap('#start');else await page.click('#start');
- await page.waitForFunction(()=>clips.some(x=>x.name==='Brief0'));
+ await page.waitForFunction(()=>clips.some(x=>x.name==='Brief6'));
  return page;
 }
 const read=p=>p.evaluate(()=>{
@@ -73,7 +76,7 @@ async function desktop(b){
      await p.mouse.up();
      await key('Escape');
      await p.waitForSelector('#intro:visible');
-     assert.equal(await p.locator('#settings button:disabled').count(),3);
+     assert.equal(await p.locator('#settings > button:disabled').count(),3);
      const paused=await read(p);
      assert.equal(paused.clips.at(-1).name,'-'+clip);
      for(const code of ['KeyB','KeyG','KeyV','KeyR'])await key(code);
@@ -119,6 +122,37 @@ async function desktop(b){
    console.log('OK restart interrupted attachment');
  }catch(e){console.error(await read(p).catch(()=>null));throw e}
  finally{await p.close()}
+}
+async function walk(b){
+  const p=await create(b);
+  const go=async(key,check)=>{
+    await p.keyboard.down(key);
+    try{await p.waitForFunction(check)}finally{await p.keyboard.up(key)}
+  };
+  try{
+    // Reach the real counter prompt, switch rifle, walk through the gate,
+    // take a burst and retreat. Do not use sector shortcuts for this path.
+    await go('KeyA',()=>drawn.x< -2.8);
+    await go('KeyW',()=>drawn.prompt===6);
+    await p.keyboard.press('KeyE');
+    await p.waitForSelector('#rack:visible');
+    await p.click('#options button:last-child');
+    await p.waitForFunction(()=>drawn.gun===2&&!document.querySelector('#hud').hidden);
+    await go('KeyD',()=>drawn.x>=-.1);
+    await go('KeyW',()=>drawn.stage===5&&drawn.y>.6);
+    await p.waitForFunction(()=>drawn.health<100&&clips.some(c=>c.name==='Shot07'));
+    assert.equal((await read(p)).gun,2);
+    await go('KeyS',()=>drawn.stage===6);
+    assert.equal(await p.evaluate(()=>drawn.health),100);
+    await go('KeyS',()=>drawn.stage===7);
+    await p.keyboard.press('KeyM');
+    await p.waitForSelector('#atlas:visible');
+    assert.equal(await p.innerText('#here'),'Você está aqui / Praça');
+    await p.click('#destinations button:first-child');
+    await p.waitForFunction(()=>drawn.stage===0&&!document.querySelector('#hud').hidden);
+    assert.equal((await read(p)).gun,2);
+    console.log('OK workbench, combat sounds, recovery, walking between gates and map');
+  }finally{await p.close()}
 }
 async function touch(b){
  const p=await create(b,true);
@@ -183,7 +217,7 @@ async function touch(b){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--disable-dev-shm-usage']});
  try{
-   for(const suite of [desktop,touch])try{await suite(browser)}catch(e){console.error(suite.name,e);process.exitCode=1}
+   for(const suite of [walk,desktop,touch])try{await suite(browser)}catch(e){console.error(suite.name,e);process.exitCode=1}
    console.log('HTTP and JS errors',errors,'observations',JSON.stringify(warnings));
    assert.deepEqual(errors,[]);assert.deepEqual(warnings,[]);
  }finally{await browser.close()}

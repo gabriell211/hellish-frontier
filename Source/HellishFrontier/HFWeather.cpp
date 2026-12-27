@@ -2,6 +2,7 @@
 #include "HFAudio.h"
 #include "HFImpacts.h"
 #include "HFVehicle.h"
+#include "HFCampus.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/AudioComponent.h"
@@ -119,6 +120,7 @@ AHFWeather::AHFWeather()
     Rain->SetGenerateOverlapEvents(false);
     Rain->SetCanEverAffectNavigation(false);
     Rain->SetCastShadow(false);
+    Rain->SetCullDistances(3200,5600);
     Rain->SetVisibility(false);
     Ambience = CreateDefaultSubobject<UAudioComponent>(TEXT("RainSound"));
     Ambience->SetupAttachment(Rain);
@@ -182,14 +184,9 @@ void AHFWeather::ChangeStage(int32 Stage)
 {
     if (Stage==Area) return;
     Area=Stage;
-    Rain->ClearInstances();
-    Paths.Reset();
-    Drips.Reset();
+    // All sectors now share a world. Leave falling drops, eave drips and
+    // ripples running across gates, including the view out of the armoury.
     LocalTimer=0.f;
-    Poses.Reset();
-    Splashes.Reset();
-    NextSplash=0;
-    if (bRaining) PrepareRain();
     if (bPrepared) UpdateAtmosphere();
 }
 
@@ -228,7 +225,6 @@ void AHFWeather::PrepareSurfaces()
 
 void AHFWeather::PrepareRain()
 {
-    if (Area==6) return; // fully sheltered workshop
     UWorld* World=GetWorld();
     auto* Material = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_Rain.M_Rain"));
     if (!Material || !Rain->GetStaticMesh())
@@ -253,9 +249,9 @@ void AHFWeather::PrepareRain()
         UGameplayStatics::GetAllActorsWithTag(World,Tag,Temporary);
         for (AActor* Actor : Temporary) Query.AddIgnoredActor(Actor);
     }
-    const bool bRange = Area==1 || Area==4;
-    const float FarEdge = bRange ? 11000.f : (Area==3 ? 5600.f : 3550.f);
-    const int32 Count = bRange ? 7200 : 4200;
+    // Interleave strips so the first-contact and secondary drip budgets
+    // are distributed over the entire campus, not all spent in the village.
+    constexpr int32 Count=21*900;
     constexpr int32 BeadCount = 2304;
     Paths.Reserve(Count);
     constexpr int32 DripLimit=320;
@@ -264,9 +260,21 @@ void AHFWeather::PrepareRain()
     const FQuat Rotation = FQuat::FindBetweenNormals(FVector::UpVector,-FallDirection);
     for (int32 Index=0; Index<Count; ++Index)
     {
-        const FVector Roof(Stream.FRandRange(-800.f,FarEdge),Stream.FRandRange(-965.f,725.f),1250.);
-        // Continue below Z=0 because the road surface is a millimetre lower.
-        const FVector Floor = Roof - FallDirection * ((Roof.Z + 12.) / FallDirection.Z);
+        const int32 Lane=Index%21;
+        const int32 Sector=Lane<4 ? 0 : Lane<7 ? 1 : Lane<9 ? 2 : Lane<11 ? 3 :
+            Lane<14 ? 4 : Lane<17 ? 5 : 7;
+        const bool bRange=Sector==1 || Sector==4;
+        const bool bSquare=Sector==7;
+        const float MinX=bSquare ? -81.f : Sector==5 ? -10.f : -8.5f;
+        const float MaxX=bSquare ? 61.f : Sector==5 ? 10.f : 8.5f;
+        const float MinY=bSquare ? -21.f : Sector==5 ? -14.f : -6.f;
+        const float MaxY=bSquare ? -6.f : bRange ? 109.f : Sector==2 ? 15.f : Sector==5 ? 33.f : 36.f;
+        // Choose the footprint on the street, then trace from upwind. The
+        // arena strip also covers the roof of the workshop at its approach.
+        const float GroundX=Stream.FRandRange(MinX,MaxX);
+        const float GroundY=Stream.FRandRange(MinY,MaxY);
+        const FVector Floor=HFCampus::Point(Sector,GroundX,GroundY,-.12f);
+        const FVector Roof=Floor+FallDirection*((1250.-Floor.Z)/FallDirection.Z);
         FHitResult Impact;
         const bool bCovered = World->LineTraceSingleByChannel(Impact,Roof,Floor,ECC_Visibility,Query);
         const float Length = Stream.FRandRange(12.f,28.f);
@@ -280,7 +288,7 @@ void AHFWeather::PrepareRain()
         const FVector Normal = bCovered ? Impact.ImpactNormal : FVector::ZeroVector;
         EHFSurface Surface=bCovered ? AHFImpacts::SurfaceAt(Impact) : EHFSurface::Stone;
         // The covered firing line uses timber and steel instead of tiles.
-        if (bRange && Contact.Z>350. && FMath::Abs(Contact.Y)<428. && Contact.X<400. &&
+        if (bRange && Contact.Z>350. && FMath::Abs(Contact.Y-HFCampus::Point(Sector).Y)<428. && Contact.X<400. &&
             (Surface==EHFSurface::Wood || Surface==EHFSurface::Metal)) Surface=EHFSurface::Roof;
         Paths.Add(FHFRainPath{Head,Contact,Normal,Distance,Travel,Stream.FRandRange(690.f,995.f),Surface});
         Poses.Emplace(Rotation,Head+FallDirection*Distance,FVector(Width,Width,Length)*.01);
@@ -441,7 +449,7 @@ void AHFWeather::UpdateAtmosphere()
     if (Water)
     {
         Water->SetScalarParameterValue(RainStrength,Strength);
-        Rain->SetVisibility(Strength>0.f && Area!=6);
+        Rain->SetVisibility(Strength>0.f);
     }
 }
 
@@ -475,7 +483,7 @@ void AHFWeather::UpdateRainSound()
     if (Available<Bytes)
     {
         float NearHood = 0.f, Pan = 0.f;
-        if (const APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(),0); Player && (Area==0 || Area==5))
+        if (const APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(),0); Player && Area==0)
         {
             const FVector Direction = FVector(940.,-334.,110.) - Player->GetPawnViewLocation();
             NearHood = 1.f - FMath::SmoothStep(90.f,490.f,static_cast<float>(Direction.Size()));
@@ -562,7 +570,7 @@ void AHFWeather::Tick(float DeltaSeconds)
     {
         FHFRainPath& Path = Paths[Index];
         Path.Distance += Path.Speed*DeltaSeconds;
-        if ((Area==0 || Area==5) && !Path.bChecked && Path.Distance>=Path.Travel-24.f)
+        if (Area==0 && !Path.bChecked && Path.Distance>=Path.Travel-24.f)
         {
             Path.bChecked=true;
             CheckTruck(GetWorld(),Path,Poses[Index].GetScale3D().Z*50.);

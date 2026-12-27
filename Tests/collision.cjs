@@ -106,7 +106,8 @@ async function main(){
   ])shoot(village,pose,kind);
   shoot(village,[.04,5.15,-.17,-.91],'water',1);
   shoot(range,[0,7,0,-1.45],'earth');
-  shoot(range,[15,7,0,-1.45],'earth');
+  shoot(range,[14,7,0,-1.45],'earth');
+  shoot(range,[15,7,0,-1.45],null); // The field ends at 14.4 m, before the next sector.
 
   // Opening the door moves the old mark with it and uncovers the room.
   const pose=[-3,4.7,-.16,-.36];

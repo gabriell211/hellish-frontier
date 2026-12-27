@@ -455,7 +455,7 @@ def urban(m):
     b=m.box
     m.paved(-7.15,7.15,-2.5,6.15)
     m.ground(-14,14,6.143,20)
-    m.ground(-16,16,-14,-2.495)
+    m.ground(-7.15,7.15,-6,-2.495,z=-.004)
     for x in (-5.989,0,5.989):
         b('Cal',x,10,1.817,.304,8.174,3.638)
         m.obstacle(x,10,.304,8.174)
@@ -493,18 +493,19 @@ def urban(m):
             m.obstacle(x,5.42,1.138,.529)
             for i in range(7):
                 m.clump(x+m.rng.uniform(-.47,.47),5.423,.366,m.rng.uniform(.217,.407),8,i%2==0)
-        m.palm(side*2.282,-3.62,7.718,.94)
-    # Back of the court. An arch, gate, hill-facing roofline and utility lines.
+        m.palm(side*4.91,-3.62,7.718,.94)
+    # The old court gate now opens directly onto the central avenue.
     m.frame(0,-2.371)
     m.c=-1
-    b('Cal',0,.043,1.653,14.812,.453,3.326)
-    b('Pedra',0,-.159,.233,14.781,.221,.462)
-    b('Ocre',0,-.189,3.253,14.52,.327,.18)
-    m.oy+=.187
-    m.opening(0,.036,2.522,2.577,True,'Pedra','Madeira',ornate=True)
     for sign in (-1,1):
-        m.opening(3.78*sign,1.044,1.357,1.589,False,'Cal','Indigo',True)
-        m.sconce(sign*1.795,2.312)
+        x=sign*5.253
+        b('Cal',x,.043,1.653,4.299,.453,3.326)
+        b('Pedra',x,-.159,.233,4.299,.221,.462)
+        m.opening(x,1.044,1.357,1.589,False,'Cal','Indigo',True)
+        m.sconce(sign*3.62,2.312)
+    b('Ocre',0,-.189,3.253,14.52,.327,.18)
+    b('Cal',0,.043,3.007,6.23,.453,.608)
+    m.plaque('PRAÇA',0,-.215,2.961,1.672,.403)
     m.frame(0,0)
     for k in range(3):
         m.curve('Ferro',[(x,3.131+k*.269,5.938+.042*(x+2)**2+.174*k)

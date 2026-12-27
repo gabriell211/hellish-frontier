@@ -1,5 +1,7 @@
 #include "HFCharacter.h"
 #include "HFCareer.h"
+#include "HFCampus.h"
+#include "InputCoreTypes.h"
 #include "HFGameMode.h"
 #include "HFImpacts.h"
 #include "Components/AudioComponent.h"
@@ -110,7 +112,7 @@ void AHFCharacter::BeginPlay()
     if (!Career) Career = NewObject<UHFCareer>(this);
     Career->Initialize();
     Session.Equip(Career->Gun,Career->Optic,Career->bSuppressor);
-    BeginStage(0);
+    BeginStage(FHFTraining::Arsenal);
 }
 
 void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
@@ -140,6 +142,8 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("HFPrecision", IE_Pressed, this, &AHFCharacter::Precision);
     Input->BindAction("HFRobots", IE_Pressed, this, &AHFCharacter::Robots);
     Input->BindAction("HFWorkshop", IE_Pressed, this, &AHFCharacter::Workshop);
+    Input->BindKey(EKeys::M,IE_Pressed,this,&AHFCharacter::ToggleMap);
+    Input->BindKey(EKeys::Eight,IE_Pressed,this,&AHFCharacter::Plaza);
     Input->BindAction("HFNext", IE_Pressed, this, &AHFCharacter::NextStage);
     Input->BindAction("HFWeather", IE_Pressed, this, &AHFCharacter::NextLight);
     Input->BindAction("HFHelp", IE_Pressed, this, &AHFCharacter::ShowHelp);
@@ -164,11 +168,16 @@ void AHFCharacter::SaveProgress()
     bSaved=UGameplayStatics::SaveGameToSlot(Career,CareerSlot,0);
 }
 
+void AHFCharacter::RestartRun()
+{
+    if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>()) Mode->ResetDamage();
+    BeginStage(Session.Stage,Session.Exploring);
+}
+
 void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 {
+    CloseMap();
     StopHandlingSound();
-    if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>())
-        Mode->ResetDamage();
     Session.Begin(Stage);
     Session.Exploring=bTour;
     bTrigger=bWantsAim=bWantsSprint=bImproved=bFinalized=bHelp=false;
@@ -181,16 +190,50 @@ void AHFCharacter::BeginStage(int32 Stage, bool bTour)
     SyncLoadout();
     SyncPosition();
     AnimateWeapon(0.f);
-    if (bTour)
+    AnnounceStage();
+}
+
+void AHFCharacter::AnnounceStage()
+{
+    if (Instructor.IsValid()) Instructor->Stop();
+    if (Session.Exploring || Session.Stage==FHFTraining::Plaza) return;
+    PlayVoice(static_cast<HFAudio::ECue>(static_cast<int32>(HFAudio::ECue::Brief0)+Session.Stage));
+}
+
+void AHFCharacter::Visit(int32 Sector)
+{
+    if (bMap && Sector>=0 && Sector<FHFTraining::Sectors) BeginStage(Sector);
+}
+
+void AHFCharacter::CloseMap()
+{
+    if (!bMap) return;
+    bMap=bHelp=false;
+    if (HandlingSound.IsValid()) HandlingSound->SetPaused(false);
+    if (auto* PC=Cast<APlayerController>(GetController()))
     {
-        if (Instructor.IsValid()) Instructor->Stop();
+        PC->bShowMouseCursor=false;
+        PC->bEnableClickEvents=false;
+        PC->SetInputMode(FInputModeGameOnly());
     }
-    else
-        PlayVoice(static_cast<HFAudio::ECue>(static_cast<int32>(HFAudio::ECue::Brief0)+Session.Stage));
+}
+
+void AHFCharacter::ToggleMap()
+{
+    if (bMap) { CloseMap();return; }
+    if (!bHelp) ShowHelp();
+    bMap=true;
+    if (auto* PC=Cast<APlayerController>(GetController()))
+    {
+        PC->bShowMouseCursor=true;
+        PC->bEnableClickEvents=true;
+        PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+    }
 }
 
 void AHFCharacter::ShowHelp()
 {
+    if (bMap) { CloseMap();return; }
     bHelp=!bHelp;
     if (HandlingSound.IsValid()) HandlingSound->SetPaused(bHelp);
     if (!bHelp) return;
@@ -251,11 +294,33 @@ void AHFCharacter::ToggleRain()
         }
 }
 
+int32 AHFCharacter::DisplayWeapon() const
+{
+    // Three actual stands at -5.33, -4.00 and -2.67 m. Prefer where the
+    // player is looking, with nearest-stand selection when looking sideways.
+    const FVector Aim=GetControlRotation().Vector();
+    const double Depth=2.144-Session.Y;
+    const double X=Session.X+(Depth*Aim.X>0 && FMath::Abs(Aim.X)>.2 ? Depth*Aim.Y/Aim.X : 0.);
+    return FMath::Clamp(FMath::RoundToInt((X+4.)/1.33)+1,0,2);
+}
+
+void AHFCharacter::UseDoor()
+{
+    if (bHelp) return;
+    if (Session.Stage==FHFTraining::Arsenal && Session.Prompt==6) SelectWeapon(DisplayWeapon());
+    else Session.Use();
+}
+
 void AHFCharacter::NextWeapon()
 {
-    if (Session.Status || Session.AttachmentLeft) return;
-    StopHandlingSound();
-    Session.Equip((Session.Weapon+1)%3,Session.Optic,Session.Suppressed);
+    SelectWeapon((Session.Weapon+1)%3);
+}
+
+void AHFCharacter::SelectWeapon(int32 Index)
+{
+    if (bMap || Session.Status || Session.AttachmentLeft) return;
+    if (Session.Weapon!=Index) StopHandlingSound();
+    Session.Equip(Index,Session.Optic,Session.Suppressed);
     Feedback=GunLabel[Session.Weapon];
     CaptionTime=1.6f;
     SyncLoadout();
@@ -314,8 +379,8 @@ void AHFCharacter::SyncLoadout()
 
 void AHFCharacter::SyncPosition()
 {
-    SetActorLocation(FVector(Session.Y,Session.X,Session.Z+.88f)*100.,false,nullptr,
-                     ETeleportType::TeleportPhysics);
+    SetActorLocation(HFCampus::Point(Session.Stage,Session.X,Session.Y,Session.Z+.88f),
+                     false,nullptr,ETeleportType::TeleportPhysics);
     BaseEyeHeight=100.f*Session.Eye-88.f;
     Camera->SetRelativeLocation(FVector(0,0,BaseEyeHeight));
     if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>()) Mode->Sync(Session);
@@ -481,10 +546,25 @@ void AHFCharacter::Tick(float DeltaSeconds)
     if (!Career || bHelp) return;
     const float Yaw=FMath::DegreesToRadians(static_cast<float>(GetControlRotation().Yaw));
     const float Walk=bWantsAim ? .54f : 1.f;
-    const int32 Threat=Session.Threat();
     const bool bThreading=Session.AttachmentLeft>0.f;
-    const float OldX=Session.X, OldY=Session.Y, OldZ=Session.Z;
+    const int32 OldSector=Session.Stage;
+    const bool bTour=Session.Exploring;
+    const FVector Previous=HFCampus::Eye(Session);
+    const float OldZ=Session.Z;
     Session.Move(DeltaSeconds,StrafeAxis*Walk,ForwardAxis*Walk,Yaw,bWantsSprint && !bWantsAim);
+    if (Session.Stage!=OldSector)
+    {
+        // Walking between sectors must not reset damage, orientation,
+        // ammunition, a magazine change or an attachment in progress.
+        bImproved=bFinalized=false;
+        if (OldSector==3 || Session.Stage==3 || bTour)
+        {
+            bWantsAim=false;
+            SyncLoadout();
+        }
+        CaptionTime=0.f;
+        AnnounceStage();
+    }
     if (bThreading && !Session.AttachmentLeft)
     {
         SyncLoadout();
@@ -493,11 +573,10 @@ void AHFCharacter::Tick(float DeltaSeconds)
         CaptionTime=1.3f;
     }
     SyncPosition();
-    const float Distance=FMath::Sqrt(FMath::Square(Session.X-OldX)+FMath::Square(Session.Y-OldY));
+    const float Distance=static_cast<float>((HFCampus::Eye(Session)-Previous).Size2D()*.01);
     UpdateFootsteps(Distance,OldZ>0.f && Session.Z<=0.f);
-    // A robot relinquishes its lock on firing, even when the player dodges.
-    if (Threat>=0 && Session.Threat()!=Threat)
-        HFAudio::Play(this,HFAudio::ECue::Shot,.23f,.74f);
+    if (Session.EnemyCount)
+        if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>()) Mode->ResolveEnemyShots(Session);
     FinishStage();
     FlashLeft-=DeltaSeconds;
     CaptionTime-=DeltaSeconds;
@@ -562,8 +641,9 @@ void AHFCharacter::AnimateSuppressor(float T)
 
 void AHFCharacter::AnimateWeapon(float DeltaSeconds)
 {
-    const bool bReload=Session.ReloadLeft>0.f && !Session.Status;
-    const bool bThread=Session.AttachmentLeft>0.f && !Session.Status;
+    const bool bArmed=Session.Stage!=3 && !Session.Exploring;
+    const bool bReload=bArmed && Session.ReloadLeft>0.f && !Session.Status;
+    const bool bThread=bArmed && Session.AttachmentLeft>0.f && !Session.Status;
     const bool bScoped=bWantsAim && !Session.Status && !bReload && !bThread && Session.Stage!=3;
     AimAlpha=FMath::FInterpTo(AimAlpha,bScoped ? 1.f : 0.f,DeltaSeconds,17.f);
     CurrentZoom=FMath::FInterpTo(CurrentZoom,Session.Zoom(),DeltaSeconds,20.f);

@@ -1,35 +1,44 @@
 // See Tests/bridge.cpp for the shared native simulation's snapshot format.
 export async function training(){
-  const {instance}=await WebAssembly.instantiateStreaming(fetch('drill.wasm'));
+  const {instance}=await WebAssembly.instantiateStreaming(fetch('drill.wasm',{cache:'no-cache'}));
   const core=instance.exports;
   const fields='stage gun optic quiet hits goal shots rounds health wave prompt status x y z eye seconds reload hit recoil damage wind doorA doorB slide accuracy score medal capacity zoom count tour'.split(' ');
-  const data=new Float32Array(core.memory.buffer,core.snapshot(),68);
+  const data=new Float32Array(core.memory.buffer,core.snapshot(),32+6*10+1+12*10);
   function read(){
     core.snapshot();
-    const state={marks:[],attach:core.attachmentLeft()};
+    const state={marks:[],incoming:[],attach:core.attachmentLeft()};
     fields.forEach((name,i)=>state[name]=data[i]);
     for(let i=0;i<state.count;i++){
-      const p=32+6*i;
-      state.marks.push({x:data[p],y:data[p+1],z:data[p+2],scale:data[p+3],flash:data[p+4],alive:data[p+5]});
+      const p=32+10*i;
+      state.marks.push({x:data[p],y:data[p+1],z:data[p+2],scale:data[p+3],flash:data[p+4],alive:data[p+5],
+        gun:data[p+6],ammo:data[p+7],muzzle:data[p+8],reload:data[p+9]});
+    }
+    for(let i=0;i<data[92];i++){
+      const p=93+10*i;
+      state.incoming.push({bot:data[p],gun:data[p+1],loss:data[p+2],x:data[p+3],y:data[p+4],z:data[p+5],
+        aimX:data[p+6],aimY:data[p+7],aimZ:data[p+8],onTarget:!!data[p+9]});
     }
     return state;
   }
   return {core,read};
 }
 
+// Sector-local metres plus this offset give the shared campus coordinates.
+export const origins=[[0,0],[-74,0],[-44,0],[24,0],[54,0],[-20,8],[-20,0],[0,0]];
 export const stages=[
   ['Vila','Fundamentos','Acerte as seis placas laranja entre a entrada e a igreja.'],
   ['Estande','Alvos móveis','Acompanhe as quatro placas nos trilhos de 9 a 27 metros.'],
   ['Casario','Incursão urbana','Abra as duas portas com E e acerte as duas placas em cada salão.'],
   ['Pista','Obstáculos','Salte a barreira, escale o muro e deslize sob a grade até a chegada.'],
   ['Mirante','Precisão','Alvos a 40, 70 e 100 m. Compense a queda e o vento com a mira.'],
-  ['Simulação','Defesa da vila','Resista a três ondas de robôs. O último grupo tem blindagem dupla.'],
-  ['Arsenal','Oficina de armas','Experimente as três armas na bancada. Troque a óptica e teste o silenciador.']
+  ['Arena','Combate com robôs','Enfrente três ondas de robôs. Use as coberturas e avance enquanto eles recarregam.'],
+  ['Arsenal','Oficina de armas','Escolha sua arma. Siga em frente para enfrentar os robôs ou saia pelos fundos para explorar a vila.'],
+  ['Praça','Campo de treinamento','Atravesse um dos portões para iniciar uma prova ou vá ao arsenal para enfrentar os robôs.']
 ];
 export const guns=['HF-07  •  Carabina','HF-09  •  Submetralhadora','HF-12  •  Fuzil de precisão'];
 export const metals=['','Bronze','Prata','Ouro'];
 export const skies=['Nublado','Entardecer','Noite','Neblina','Tempestade','Ciclo automático'];
-export const tasks=['','E   Abrir porta','E   Fechar porta','Espaço   Saltar','E   Escalar','Ctrl   Deslizar'];
+export const tasks=['','E   Abrir porta','E   Fechar porta','Espaço   Saltar','E   Escalar','Ctrl   Deslizar','E   Escolher arma'];
 export const timer=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(Math.floor(t*100)%100).padStart(2,'0');
 export function career(storage){
   const key='serra.provas.v1';

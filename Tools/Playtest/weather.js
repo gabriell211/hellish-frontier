@@ -45,11 +45,13 @@ export function makeWeather(scene, shelter) {
   }
   geometry.instanceCount=sites.length/4;
   geometry.setAttribute('cell',new T.InstancedBufferAttribute(new Float32Array(sites),4));
+  const shift={value:new T.Vector2()};
   const material=new T.ShaderMaterial({
-    uniforms:{time,rain,cover},
+    uniforms:{time,rain,cover,shift},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
       attribute vec4 cell;
+      uniform vec2 shift;
       uniform float time,rain;
       uniform sampler2D cover;
       varying vec2 band;
@@ -60,7 +62,7 @@ export function makeWeather(scene, shelter) {
         band=position.xy;
         light=0.;
         gl_Position=vec4(2.,2.,2.,1.);
-        Drop drop=dropAt(cell.xy,cell.z,cell.w,kind==0.?1.:0.);
+        Drop drop=dropAt(cell.xy+floor(shift*cell.z),cell.z,cell.w,kind==0.?1.:0.);
         float top=drop.floorZ;
         if(top>13.8)return;
         vec4 eye;
@@ -207,6 +209,12 @@ export function makeWeather(scene, shelter) {
       `);
     };
   }
+  function follow(x,y){
+    // Shift by whole drop cells, keeping their trajectories fixed in world
+    // space as the player runs the length of the uncovered central square.
+    if(area==='Plaza')shift.value.set(x,y-10);
+    else shift.value.set(0,0);
+  }
   function set(enabled,instant=false){
     target=enabled?1:0;
     if(instant)rain.value=target;
@@ -224,6 +232,6 @@ export function makeWeather(scene, shelter) {
   }
   const waves=layers.map(([scale,offset])=>
     `impact(metres,${scale.toFixed(2)},${offset.toFixed(2)})`).join('+');
-  return {rain,cover,time,set,advance,coat,paths,waves,loadRunoff,location,
+  return {rain,cover,time,set,follow,advance,coat,paths,waves,loadRunoff,location,
     get drips(){return active?.drips||noDrips}};
 }

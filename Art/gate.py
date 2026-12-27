@@ -1,7 +1,5 @@
 """South entrance of Serra do Sino. Uses Mason's existing material palette."""
-from math import cos, sin, tau, pi
-from random import Random
-from joinery import hinge, knocker, raised, stud
+from joinery import stud
 
 
 def details(m):
@@ -43,80 +41,16 @@ def details(m):
         box('Pedra',side*5.21,.006,2.645,4.31,.104,.111)
         m.chips(side*3.71,.46,.363,4)
         m.chips(side*4.68,2.419,.191,2)
-        # Shadow gaps and mismatched salvaged boards behind the long strap hinges.
-        rng=Random(7748+side)
-        planks=14
-        pitch=2.549/planks
-        for i in range(planks):
-            px=side*(.007+(i+.5)*pitch)
-            d=rng.uniform(.178,.187)
-            raised(m,'PortaAzul',px,1.441,pitch-.0035,2.841-rng.uniform(0,.015),
-                   [(0,.124),(.004,d-.008),(.01,d)],skew=rng.uniform(-.0014,.0014))
-            for z in (.088,2.769):
-                stud(m,px,d,z,.009)
-            if i%3:
-                q=px+rng.uniform(-.052,.052)
-                h=rng.uniform(.128,.377)
-                m.emit('Casca',[(q-.007,-d-.001,.044),(q+.006,-d-.001,.044),
-                                (q+.003,-d-.001,h*.53),(q+.009,-d-.001,h)],
-                       [(0,1,2),(0,2,3)])
-        for offset in (.079,2.457):
-            raised(m,'PortaAzul',side*offset,1.442,.131,2.84,
-                   [(0,.173),(.007,.213),(.014,.22)])
-        for level in (.271,1.147,2.502):
-            raised(m,'PortaAzul',side*1.271,level,2.52,.169,
-                   [(0,.174),(.011,.21),(.018,.221)])
-            hinge(m,2.5*side,level,side,.224,1.956,True)
-            # Forked and curled tails, wrought on a wider pitch than the house hinges.
-            for s in (-1,1):
-                path=[(side*1.91,-.232,level),(side*1.727,-.232,level+s*.048)]
-                for k in range(15):
-                    t=k/14
-                    a=pi*.72+t*2.36*pi
-                    radius=.101*(1-.81*t)
-                    path.append((side*(1.618-radius*cos(a)),-.232,
-                                 level+s*(.197-radius*sin(a))))
-                m.curve('Ferro',path,.012,5)
-                stud(m,1.62*side,.236,level+.195*s,.019,'Ouro')
-        knocker(m,side*.281,1.646,.189,.105,side*.003,True)
-        raised(m,'Cinta',side*.211,1.142,.359,.156,[(0,.222),(.007,.247)])
-        for dx in (.071,.358):
-            for z in (1.091,1.193):
-                stud(m,side*dx,.247,z,.011)
-        for dx in (.124,.306):
-            box('Ferro',side*dx,-.267,1.136,.058,.078,.112)
-            box('Cinta',side*dx,-.31,1.137,.062,.012,.101)
-    rod('Rebite',(-.373,-.278,1.137),(.385,-.278,1.137),.027,13)
-    rod('Rebite',(.193,-.278,1.137),(.193,-.316,.983),.017,10)
-    rod('Ouro',(.193,-.315,1.014),(.193,-.325,.969),.026,10,.022)
-
-    # Beyond the wall, higher rooflines pick up the homes' clay tiles and trim.
-    for x,y,width,top,paint in [
-            (-4.84,5.36,7.89,5.68,'Ocre'),(3.87,7.07,8.26,4.87,'Cal')]:
-        front=y-2.37
-        box(paint,x,y,top/2,width,4.74,top)
-        box('Cal',x,front-.057,top-.61,width+.045,.144,.129)
-        ridge = top + 1.075
-        for s in (-1,1):
-            box('Telha',x,y+s*1.46,ridge-.654,width+.578,2.92,.113,slope=-s*.448)
-            box('Madeira',x,y+s*2.794,top-.369,width+.51,.122,.24)
-        for j in range(36):
-            u=x+(width+.36)*(j/35-.5)
-            rod('Telha',(u,y-2.95,ridge-1.264),(u,y,ridge+.053),.079,5)
-        rod('Telha',(x-width*.5-.36,y,ridge+.087),
-            (x+width*.5+.36,y,ridge+.087),.139,7)
-        for j in (-1,0,1):
-            u=x+j*2.14
-            box('Reparo',u,front-.054,top-1.57,1.24,.15,1.604)
-            box('Indigo',u,front-.152,top-1.568,1.044,.084,1.395)
-            box('Pedra',u,front-.166,top-2.38,1.37,.29,.121)
-            for h in range(6):
-                box('Madeira',u,front-.198,top-.993-.222*h,1.02,.036,.063)
-            box('Madeira',u,front-.213,top-1.568,.082,.044,1.4)
-        u = x*.76
-        box('Cal',u,y-.61,top+1.27,.57,.49,1.147)
-        box('Barro',u,y-.61,top+1.84,.691,.614,.163)
-        box('Ferro',u,y-.61,top+2.022,.504,.43,.211)
-        box('Telha',u,y-.61,top+2.141,.712,.672,.085)
+        # Open timber leaves are folded back into the street against the wall.
+        m.frame(2.87*side,-6.02,side)
+        for j in range(14):
+            box('PortaAzul',(j+.5)*.164*side,0,1.426,.161,.102,2.852)
+        for z in (.214,1.31,2.53):
+            box('Madeira',1.143*side,0,z,2.29,.135,.153)
+            box('Ferro',.82*side,-.081,z,1.64,.041,.093)
+            for j in range(5):
+                stud(m,(.09+.354*j)*side,.103,z,.013)
+        m.frame(0,-6.32)
+        m.c=-1
     m.frame(0,0)
     m.rng.setstate(state)

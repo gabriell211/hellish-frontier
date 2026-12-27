@@ -1015,11 +1015,11 @@
       ]
     },
     "Outpost": {
-      "bytes": 7898880,
+      "bytes": 6531456,
       "sections": [
         {
           "material": "Barro",
-          "vertices": 936
+          "vertices": 864
         },
         {
           "material": "CaixaClara",
@@ -1035,39 +1035,35 @@
         },
         {
           "material": "Cal",
-          "vertices": 696
-        },
-        {
-          "material": "Casca",
-          "vertices": 108
+          "vertices": 552
         },
         {
           "material": "Cinta",
-          "vertices": 14316
+          "vertices": 12960
         },
         {
           "material": "Cordao",
-          "vertices": 36000
+          "vertices": 32544
         },
         {
           "material": "Ferro",
-          "vertices": 13920
+          "vertices": 5496
         },
         {
           "material": "Indigo",
-          "vertices": 324
+          "vertices": 36
         },
         {
           "material": "Juta",
-          "vertices": 60996
+          "vertices": 56220
         },
         {
           "material": "JutaClara",
-          "vertices": 17772
+          "vertices": 13920
         },
         {
           "material": "JutaGasta",
-          "vertices": 18312
+          "vertices": 16668
         },
         {
           "material": "Luz",
@@ -1075,7 +1071,7 @@
         },
         {
           "material": "Madeira",
-          "vertices": 4500
+          "vertices": 2124
         },
         {
           "material": "Marca",
@@ -1083,27 +1079,23 @@
         },
         {
           "material": "Ocre",
-          "vertices": 564
-        },
-        {
-          "material": "Ouro",
-          "vertices": 4716
+          "vertices": 528
         },
         {
           "material": "Pedra",
-          "vertices": 648
+          "vertices": 468
         },
         {
           "material": "PortaAzul",
-          "vertices": 2052
+          "vertices": 1008
         },
         {
           "material": "Rebite",
-          "vertices": 35100
+          "vertices": 28872
         },
         {
           "material": "Reparo",
-          "vertices": 1584
+          "vertices": 1368
         },
         {
           "material": "Rua",
@@ -1111,7 +1103,7 @@
         },
         {
           "material": "Telha",
-          "vertices": 8880
+          "vertices": 5064
         }
       ]
     },
@@ -1463,11 +1455,11 @@
       26.8
     ],
     [
-      -1.73,
+      -1.85,
       -4.9
     ],
     [
-      1.7,
+      1.85,
       -4.9
     ]
   ]

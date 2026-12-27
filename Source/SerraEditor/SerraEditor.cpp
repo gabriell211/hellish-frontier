@@ -447,7 +447,7 @@ struct FTruckFace
 };
 
 static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& Spec,
-                     const TMap<FString,UMaterial*>& Mats,int32 Part=INDEX_NONE,int32 Step=0)
+                     const TMap<FString,UMaterial*>& Mats,int32 Part=INDEX_NONE,int32 Step=0,bool bMounted=false)
 {
     if (Name==TEXT("Pickup") && Part==INDEX_NONE)
     {
@@ -456,14 +456,21 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
                 if (!MakeMesh(Folder,Name,Spec,Mats,I,J)) return false;
         return true;
     }
+    // The player bodies carry a gloved firing hand. Export only weapon
+    // geometry for a machine-mounted copy; magazines are shared unchanged.
+    if (!bMounted && (Name==TEXT("Body07") || Name==TEXT("Body09") || Name==TEXT("Body12")) &&
+        !MakeMesh(Folder,Name,Spec,Mats,INDEX_NONE,0,true)) return false;
     const bool bVehicle=Part!=INDEX_NONE;
+    const bool bLinked=Name==TEXT("Range") || Name==TEXT("Course") || Name==TEXT("Outpost") ||
+        Name==TEXT("Urban") || Name==TEXT("Workshop") || Name==TEXT("Bot");
     bool bExists;
     // Keep previous V03 packages intact. The panoramic dome and the silencer
     // with rotation marks have changed since the initial import.
     const bool bHills=Name==TEXT("Hills");
     const FString AssetName = bVehicle ? FString::Printf(TEXT("SM_%s_%02d"),
         ANSI_TO_TCHAR(HFVehicle::Names[Part]),Step) : bHills ? TEXT("SM_Hills_Panorama") :
-        Name==TEXT("Silencer") ? TEXT("SM_Silencer_Threaded") : TEXT("SM_")+Name;
+        Name==TEXT("Silencer") ? TEXT("SM_Silencer_Threaded") :
+        bMounted ? TEXT("SM_Mounted")+Name : bLinked ? TEXT("SM_")+Name+TEXT("_Linked") : TEXT("SM_")+Name;
     UStaticMesh* Mesh = GetAsset<UStaticMesh>(AssetName,bExists);
     if (!Mesh || bExists) return Mesh != nullptr;
     const int32 Bytes = Spec->GetIntegerField(TEXT("bytes"));
@@ -504,6 +511,11 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
         const FString Key = Section->GetStringField(TEXT("material"));
         const int32 Count = Section->GetIntegerField(TEXT("vertices"));
         if (Count < 3 || Count%3 || Count > (Raw.Num()-Offset)/8 || !Mats.Contains(Key)) return false;
+        if (bMounted && (Key==TEXT("Car_Glove") || Key==TEXT("Car_Sleeve") || Key==TEXT("Car_Webbing")))
+        {
+            Offset+=Count*8;
+            continue;
+        }
         const FName Slot(*Key);
         FPolygonGroupID Group;
         bool bHasFaces=false;

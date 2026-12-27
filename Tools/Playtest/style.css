@@ -242,3 +242,95 @@ body.loading{background:#081015 url("/Field/Textures/Preview0.png") center/cover
   #gear{font-size:9px;letter-spacing:0}
   #ammo{padding-inline:6px}
 }
+
+/* Shared map, loadout and in-world workbench. */
+#continue{font:14px Head;letter-spacing:.07em;color:var(--gold);padding-left:15px}
+#continue:hover{text-decoration:underline}
+#bearing{position:absolute;top:50%;left:50%;width:28vmin;height:28vmin}
+#bearing:before{content:'';position:absolute;inset:0;border-top:.9vmin solid #ff512f;border-radius:50%;clip-path:polygon(50% 50%,9% 0,91% 0);filter:drop-shadow(0 2px 4px #0008)}
+#hud.plaza :is(.hudright,.hudleft){display:none}
+#fieldMap{display:none}
+#settings{top:37%;transform:translateY(-50%);width:clamp(268px,24vw,410px)}
+#settings>button{border-color:#ffffff52;background:linear-gradient(110deg,#071219f5,#071219bb);padding:10px 13px}
+#loadout,#options{display:flex;gap:6px}
+#loadout button,#options button{position:relative;min-width:0;flex:1;color:#f8f7ed;text-align:center;letter-spacing:.05em;font:16px Head;
+  border:1px solid #ffffff46;padding:7px 0;background:linear-gradient(155deg,#263839ed,#071114f5);overflow:hidden}
+#loadout button[aria-pressed=true],#options button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:linear-gradient(155deg,#544022f5,#1e221ff5);box-shadow:inset 0 -2px var(--gold)}
+#loadout button:hover,#options button:hover{border-color:#fff}
+#loadout img,#options img{width:100%;display:block;margin:3px auto 7px;filter:drop-shadow(0 4px 3px #0008)}
+.panel{width:min(92vw,900px);max-width:96vw;padding:0;border:1px solid #627575;box-shadow:0 18px 90px #000a;background:#0c1a20;overflow:auto;overscroll-behavior:contain}
+.panel::backdrop{background:#020a10b8;backdrop-filter:blur(6px)}
+.panel header,.legend{padding:20px 24px}
+.panel header{font-size:clamp(21px,3vw,33px);line-height:1}
+.panel header small,.legend{display:block;letter-spacing:.12em;font:12px Mono;color:#a9b9b8}
+.panel header small{margin-bottom:6px;color:var(--gold)}
+.panel header button{border:1px solid #ffffff47;font:24px/1 Arial;height:36px;width:36px}
+.panel header button:hover{background:#ffd167;color:#0c1a20}
+.legend{display:flex;justify-content:space-between;flex-wrap:wrap;letter-spacing:.02em;gap:8px}
+#here{color:#7ef6eb}
+#here:before{content:'◆';margin-right:9px}
+.plan{isolation:isolate;position:relative;aspect-ratio:900/380;background:#12272c;border-block:1px solid #80b3a83b}
+.plan svg,#destinations{position:absolute;inset:0;width:100%;height:100%}
+.plan svg .fine{stroke:#71938b;stroke-width:1;fill:none}
+#destinations button{position:absolute;transform:translate(-50%,-50%);background:#081319ef;text-transform:uppercase;font:clamp(13px,1.5vw,18px) Head;
+  border:1px solid #87a3a4;letter-spacing:.035em;padding:8px 10px;white-space:nowrap}
+#destinations button small{font:11px Mono;color:var(--gold);margin-right:6px}
+#destinations button[aria-current=true]{color:#87fbf1;border-color:#6fefdd}
+#destinations button:hover{background:var(--gold);color:#0c1a20}
+#destinations button:hover small{color:#0c1a20}
+#playerPin{position:absolute;pointer-events:none;width:17px;height:21px;background:#72ffea;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%)}
+#options{margin:10px 20px 0;gap:10px}
+#options button{padding:1.3rem .2rem}
+#options img{margin:0 0 10px}
+#options strong{font-size:clamp(20px,3vw,30px);color:inherit}
+#options span,#options em{display:block;font:13px Arial;letter-spacing:0;margin-top:3px}
+#options em{font:12px Mono}
+@media(max-width:1100px){.keys{gap:1vw}.keys span{gap:4px}#settings{width:258px}.keys span:last-child{display:none}}
+@media(max-width:760px),(pointer:coarse){
+  #hud #fieldMap{position:absolute;left:4%;top:calc(var(--top) + 51px);color:var(--gold);width:36px;height:36px}
+  .panel header,.legend{padding:13px 15px}.panel header small,.legend{font-size:11px}
+  #destinations button{font-size:13px;padding:7px 6px}#destinations button small{display:none}
+  .tools{gap:4px}.tools button,#rain{width:32px;height:33px}
+  #settings{width:234px}#settings>button{font-size:10px;padding:6px}
+  #loadout button{font-size:13px}
+  #loadout img{margin:0 auto 3px}
+}
+@media(max-width:540px),(orientation:portrait) and (pointer:coarse){
+  #hud #fieldMap{top:calc(var(--gear-top) + 64px)}
+  #hud:is(.plaza,.track) #fieldMap{top:var(--gear-top)}
+  #destinations{display:grid;grid-template-columns:repeat(2,1fr);position:relative;gap:7px;padding:14px;height:auto}
+  #destinations button{position:static;transform:none;text-align:left;padding:10px;font-size:16px}
+  #destinations button small{display:inline}
+  .plan{aspect-ratio:auto;padding-top:41%}.plan svg{height:auto}
+  .plan #playerPin{width:12px;height:16px;top:var(--pin-top)!important}
+  #options{margin:0 12px;display:grid}
+  #options button{text-align:left;display:block;padding:10px}
+  #options img{width:42%;float:left;margin:0 10px 0 0}
+  #options span{font-size:12px}
+}
+@media(max-width:395px){.mast{left:3%;font-size:10px}.mast span{max-width:70px}.tools{right:3%;gap:3px}.tools button,#rain{width:29px;height:31px}}
+@media(max-aspect-ratio:1/1){
+  #settings{transform:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));bottom:calc(8% + 116px);top:auto;width:auto;left:var(--gut);right:var(--gut)}
+  #settings>button{padding:5px;font-size:10px;overflow-wrap:anywhere}
+  #loadout{grid-column:1/-1}
+  #loadout button{font-size:12px;display:flex;align-items:center;justify-content:space-evenly;padding:4px 0}
+  #loadout img{display:inline;width:55%;margin:0}
+  .launch{top:32%}h1{font-size:min(19vw,9.4vh)}
+  #brief{font-size:14px;margin-bottom:1em}
+  #tour{margin-top:5px}
+  @media(max-height:750px){#brief{font-size:12px;margin-bottom:8px}#tour{font-size:12px;padding:3px 0}#start{padding:8px 12px;font-size:17px;min-width:203px}#loadout img{display:none}.launch{top:31%}}
+}
+@media(max-height:550px) and (orientation:landscape){
+  #settings{width:30%;top:39%}
+  #loadout button{font-size:12px;padding:4px}
+  #loadout img{margin:0 auto}
+  #settings>button{font-size:10px;padding:5px}
+  .plan{aspect-ratio:auto;height:54vh}
+  .panel header,.legend{padding:9px 14px}.panel header small{display:none}
+}
+@media(max-width:760px),(pointer:coarse){
+  #sectorInfo{font-size:10px;max-width:calc(92vw - 308px)}
+  @media(max-width:540px),(orientation:portrait){
+    #sectorInfo{max-width:92vw}
+  }
+}

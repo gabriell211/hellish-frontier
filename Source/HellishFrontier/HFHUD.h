@@ -11,4 +11,5 @@ class HELLISHFRONTIER_API AHFHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+    virtual void NotifyHitBoxClick(FName BoxName) override;
 };

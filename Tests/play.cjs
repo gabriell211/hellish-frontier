@@ -31,6 +31,8 @@ async function run() {
     });
     await page.goto(root);
     await page.waitForSelector('#start:enabled',{timeout:120000});
+    assert.equal(await page.innerText('#start'),'ENTRAR NO ARSENAL');
+    await page.keyboard.press('Digit1');
     assert.equal(await page.innerText('#start'),'INICIAR TREINO');
     await screenshot('menu');
     await page.click('#start');

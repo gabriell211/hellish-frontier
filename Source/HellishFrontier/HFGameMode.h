@@ -7,6 +7,7 @@
 class AHFWeather;
 class AHFImpacts;
 class AHFPickup;
+class AHFSentry;
 class UPointLightComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -22,6 +23,7 @@ public:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;
     void Sync(const FHFTraining& Session);
+    void ResolveEnemyShots(FHFTraining& Session);
     int32 TargetIndex(const AActor* Actor) const;
     AHFWeather* GetWeather() const;
     AHFImpacts* GetImpacts() const;
@@ -39,11 +41,9 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<UPointLightComponent>> TargetLights;
     UPROPERTY(Transient)
-    TArray<TObjectPtr<UPointLightComponent>> RoomLights;
+    TArray<TObjectPtr<AHFSentry>> Sentries;
     UPROPERTY(Transient)
     TObjectPtr<UStaticMesh> Plate;
-    UPROPERTY(Transient)
-    TObjectPtr<UStaticMesh> Bot;
     UPROPERTY(Transient)
     TObjectPtr<AHFWeather> Weather;
     UPROPERTY(Transient)

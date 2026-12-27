@@ -154,21 +154,17 @@ def gallery(m):
         m.frame(i*3.799,.192,-i)
         m.plaque('HF   /   01' if i<0 else 'HF   /   02',0,-.117,1.191,1.606,.435,'Indigo')
         m.frame(0,0)
-    # Rear barricade and shelves. No supports in the allowed line of fire.
-    b('CaixaGasta',0,-2.839,1.711,7.814,.136,3.418)
-    for k in range(26):
-        b('Madeira',(k-12.5)*.296,-2.739,1.711,.028,.066,3.418)
-    m.frame(0,-2.677)
-    m.c=-1
-    m.plaque('STAND   /   HF',0,-.033,2.12,3.143,.708,'Ferro','Marca')
-    b('PortaCedro',0,-.379,.918,4.582,.701,.123)
-    for i in (-1,1):
-        for j in (-1,1):
-            b('Ferro',i*2.062,-.394+.271*j,.453,.092,.092,.906)
-        b('CaixaVerde',1.536*i,-.387,1.156,.671,.469,.362)
-        for j in (-1,1):
-            b('Cinta',1.536*i+j*.176,-.387,1.157,.048,.491,.371)
-    m.frame(0,0)
+    # Unobstructed approach from the square, flanked by the old shelves.
+    for side in (-1,1):
+        x=side*3.219
+        b('CaixaGasta',x,-2.839,1.711,1.174,.136,3.418)
+        b('PortaCedro',x,-2.481,.918,1.119,.582,.103)
+        b('CaixaVerde',x,-2.485,1.158,.716,.447,.377)
+        for s in (-1,1):
+            b('Ferro',x+s*.489,-2.316,.447,.092,.081,.894)
+            b('Cinta',x+s*.164,-2.485,1.161,.048,.467,.38)
+    b('Ferro',0,-2.846,3.049,5.267,.172,.746)
+    m.plaque('LINHA  DE  TIRO',0,-2.946,3.048,4.337,.543,'Indigo')
     for k in range(16):
         x=m.rng.uniform(-.89,.91)
         y=m.rng.uniform(-.09,.63)
@@ -186,8 +182,8 @@ def gallery(m):
 
 def firing_range(m):
     b=m.box
-    m.ground(-19,19,-12,122,'Musgo',2,-.12)
-    m.ground(-7.06,7.06,-3.05,3.066,'Pedra',.394)
+    m.ground(-14.4,14.4,-6,122,'Musgo',2,-.12)
+    m.ground(-7.06,7.06,-6,3.066,'Pedra',.394)
     m.ground(-7,7,3.065,108,'Reparo',.761,-.007)
     gallery(m)
     berm(m,-5,111,7.154,3.289)
@@ -353,7 +349,7 @@ def gate(m,y,title):
 def course(m):
     b=m.box
     m.ground(-12,12,-8,37,'Musgo',1.219,-.071)
-    m.ground(-3.23,3.23,-2.229,27.725,'Pedra',.348,0)
+    m.ground(-3.23,3.23,-6,27.725,'Pedra',.348,0)
     for sign in (-1,1):
         b('Marca',sign*2.716,12.57,.002,.081,29.103,.003)
         b('Alvo',sign*2.857,12.57,.003,.089,29.083,.004)
@@ -392,11 +388,6 @@ def course(m):
     for j in range(16):
         b('CaixaGasta',(j-7.5)*.824,26.391,1.668,.802,.152,3.336)
     m.plaque('HF   /   03',0,26.263,1.839,3.185,.832,'Ferro')
-    m.frame(0,-2.514)
-    m.c=-1
-    b('CaixaVerde',0,0,1.462,12.167,.251,2.926)
-    m.plaque('PISTA   /   HF',0,-.161,1.791,2.86,.688,'Ferro')
-    m.frame(0,0)
     berm(m,-4.74,32.445,5.741,2.386)
     lookout(m,7.983,10.763)
     lookout(m,-8.52,22.876)

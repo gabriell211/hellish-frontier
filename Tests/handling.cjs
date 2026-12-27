@@ -41,6 +41,7 @@ async function run(){
     });
     await page.goto(process.env.HF_URL||'http://localhost:3000/');
     await page.waitForSelector('#start:enabled');
+    await page.keyboard.press('Digit1');
     assert.equal(await page.innerText('#start'),'INICIAR TREINO');
     assert.equal(await page.textContent('#stages button[aria-current=true] strong'),'Vila');
     await page.click('#start');

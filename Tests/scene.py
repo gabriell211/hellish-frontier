@@ -17,7 +17,7 @@ assert coords == [[round(y*100,2),round(x*100,2),round(z*100,2)] for x,y,z in sc
 assert set(scene['meshes']) == {'Stands','Palms','Hills','Carbine','Village','Outpost','Plate','Pickup'}
 folders={name:'Meshes' for name in scene['meshes']}
 for folder, file, required in [
-    ('Campus','areas.json',{'Door','Range','Course','Urban'}),
+    ('Campus','areas.json',{'Door','Range','Course','Urban','Plaza','Arena'}),
     ('Armory','arms.json',{'SMG','Silencer','Marksman','Workshop','Bot','Grip','Support',
         *(prefix+code for prefix in ('Body','Mag') for code in ('07','09','12'))})
 ]:
@@ -98,10 +98,12 @@ assert png('Canopy') == png('Abrigo') == (512,1408,8,0)
 assert png('Parking') == (116,184,8,0)
 w,h,b,d=png('Runoff')
 assert w==7 and 0<h<4096 and (b,d)==(8,2)
-for name in ('Course','Range','Urban','Workshop'):
+for name in ('Course','Range','Urban','Workshop','Arena'):
     assert png('Cover'+name)==(512,1408,8,0)
 for i in range(7):
     assert png(f'Preview{i}')[:2]==(480,270)
+for code in ('07','09','12'):
+    assert png('HF'+code)==(576,210,8,6)
 sounds={'Shot','Hit','ThreadOn','ThreadOff','Reload07','Reload09','Reload12','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
         'RainEaves','RainLeaves','TireLeak','GlassBreak',
         *('Impact'+kind for kind in ('Stone','Metal','Glass','Wood','Leaf','Earth','Rubber','Cloth','Water')),

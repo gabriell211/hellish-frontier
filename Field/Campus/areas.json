@@ -1,7 +1,7 @@
 {
   "meshes": {
     "Urban": {
-      "bytes": 15776256,
+      "bytes": 14930112,
       "sections": [
         {
           "material": "Azul",
@@ -37,7 +37,7 @@
         },
         {
           "material": "Cal",
-          "vertices": 11610
+          "vertices": 11682
         },
         {
           "material": "Carmim",
@@ -45,11 +45,11 @@
         },
         {
           "material": "Casca",
-          "vertices": 2166
+          "vertices": 2094
         },
         {
           "material": "Cinta",
-          "vertices": 3228
+          "vertices": 2016
         },
         {
           "material": "Coqueiro",
@@ -61,7 +61,7 @@
         },
         {
           "material": "Ferro",
-          "vertices": 29856
+          "vertices": 26952
         },
         {
           "material": "Flor",
@@ -69,11 +69,11 @@
         },
         {
           "material": "Giz",
-          "vertices": 141
+          "vertices": 477
         },
         {
           "material": "Indigo",
-          "vertices": 26052
+          "vertices": 26088
         },
         {
           "material": "Jade",
@@ -101,7 +101,7 @@
         },
         {
           "material": "Madeira",
-          "vertices": 19896
+          "vertices": 18948
         },
         {
           "material": "Marca",
@@ -121,7 +121,7 @@
         },
         {
           "material": "Ouro",
-          "vertices": 35412
+          "vertices": 28704
         },
         {
           "material": "Parabrisa",
@@ -129,7 +129,7 @@
         },
         {
           "material": "Pedra",
-          "vertices": 63876
+          "vertices": 57846
         },
         {
           "material": "Petala",
@@ -141,11 +141,11 @@
         },
         {
           "material": "PortaCedro",
-          "vertices": 19176
+          "vertices": 15312
         },
         {
           "material": "Rebite",
-          "vertices": 7344
+          "vertices": 2616
         },
         {
           "material": "Reparo",
@@ -161,7 +161,7 @@
         },
         {
           "material": "Vidro",
-          "vertices": 2280
+          "vertices": 1860
         }
       ]
     },
@@ -203,7 +203,7 @@
       ]
     },
     "Range": {
-      "bytes": 23425824,
+      "bytes": 23397696,
       "sections": [
         {
           "material": "Alvo",
@@ -235,7 +235,7 @@
         },
         {
           "material": "CaixaGasta",
-          "vertices": 3636
+          "vertices": 3672
         },
         {
           "material": "CaixaVerde",
@@ -267,11 +267,11 @@
         },
         {
           "material": "Giz",
-          "vertices": 3102
+          "vertices": 3474
         },
         {
           "material": "Indigo",
-          "vertices": 180
+          "vertices": 216
         },
         {
           "material": "Jade",
@@ -299,11 +299,11 @@
         },
         {
           "material": "Madeira",
-          "vertices": 5412
+          "vertices": 4476
         },
         {
           "material": "Marca",
-          "vertices": 12321
+          "vertices": 12048
         },
         {
           "material": "Mata",
@@ -311,7 +311,7 @@
         },
         {
           "material": "Musgo",
-          "vertices": 38436
+          "vertices": 36558
         },
         {
           "material": "Ouro",
@@ -319,7 +319,7 @@
         },
         {
           "material": "Pedra",
-          "vertices": 3960
+          "vertices": 5688
         },
         {
           "material": "Pneu",
@@ -331,7 +331,7 @@
         },
         {
           "material": "PortaCedro",
-          "vertices": 2484
+          "vertices": 2520
         },
         {
           "material": "Rebite",
@@ -348,7 +348,7 @@
       ]
     },
     "Course": {
-      "bytes": 12338688,
+      "bytes": 12359520,
       "sections": [
         {
           "material": "Alvo",
@@ -384,7 +384,7 @@
         },
         {
           "material": "CaixaVerde",
-          "vertices": 7032
+          "vertices": 6996
         },
         {
           "material": "Carmim",
@@ -408,11 +408,11 @@
         },
         {
           "material": "Ferro",
-          "vertices": 12972
+          "vertices": 12900
         },
         {
           "material": "Giz",
-          "vertices": 5460
+          "vertices": 5199
         },
         {
           "material": "Indigo",
@@ -452,7 +452,7 @@
         },
         {
           "material": "Pedra",
-          "vertices": 10638
+          "vertices": 11778
         },
         {
           "material": "Pneu",
@@ -468,11 +468,293 @@
         },
         {
           "material": "Rebite",
-          "vertices": 28296
+          "vertices": 28176
         },
         {
           "material": "Verde",
           "vertices": 16776
+        }
+      ]
+    },
+    "Arena": {
+      "bytes": 8594976,
+      "sections": [
+        {
+          "material": "Azul",
+          "vertices": 180
+        },
+        {
+          "material": "Barro",
+          "vertices": 5508
+        },
+        {
+          "material": "Bot_Jade",
+          "vertices": 3024
+        },
+        {
+          "material": "Bot_Mata",
+          "vertices": 3024
+        },
+        {
+          "material": "Bot_Musgo",
+          "vertices": 4032
+        },
+        {
+          "material": "Bot_Oliva",
+          "vertices": 2928
+        },
+        {
+          "material": "Bot_Verde",
+          "vertices": 3120
+        },
+        {
+          "material": "CaixaVerde",
+          "vertices": 216
+        },
+        {
+          "material": "Cal",
+          "vertices": 16092
+        },
+        {
+          "material": "Carmim",
+          "vertices": 2880
+        },
+        {
+          "material": "Cinta",
+          "vertices": 1200
+        },
+        {
+          "material": "Coqueiro",
+          "vertices": 13056
+        },
+        {
+          "material": "Ferro",
+          "vertices": 19248
+        },
+        {
+          "material": "Flor",
+          "vertices": 1956
+        },
+        {
+          "material": "Giz",
+          "vertices": 1458
+        },
+        {
+          "material": "Indigo",
+          "vertices": 4716
+        },
+        {
+          "material": "Jade",
+          "vertices": 25200
+        },
+        {
+          "material": "JutaClara",
+          "vertices": 36
+        },
+        {
+          "material": "Luz",
+          "vertices": 2700
+        },
+        {
+          "material": "Madeira",
+          "vertices": 8316
+        },
+        {
+          "material": "Marca",
+          "vertices": 3984
+        },
+        {
+          "material": "Mata",
+          "vertices": 10800
+        },
+        {
+          "material": "Musgo",
+          "vertices": 19800
+        },
+        {
+          "material": "Ocre",
+          "vertices": 180
+        },
+        {
+          "material": "Ouro",
+          "vertices": 2664
+        },
+        {
+          "material": "Pedra",
+          "vertices": 20781
+        },
+        {
+          "material": "Petala",
+          "vertices": 2412
+        },
+        {
+          "material": "Pneu",
+          "vertices": 216
+        },
+        {
+          "material": "PortaAzul",
+          "vertices": 10440
+        },
+        {
+          "material": "PortaCedro",
+          "vertices": 9000
+        },
+        {
+          "material": "Rebite",
+          "vertices": 1512
+        },
+        {
+          "material": "Reparo",
+          "vertices": 10302
+        },
+        {
+          "material": "Telha",
+          "vertices": 18012
+        },
+        {
+          "material": "Verde",
+          "vertices": 30600
+        },
+        {
+          "material": "Vidro",
+          "vertices": 9000
+        }
+      ]
+    },
+    "Plaza": {
+      "bytes": 19714656,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 216
+        },
+        {
+          "material": "Azul",
+          "vertices": 414
+        },
+        {
+          "material": "Barro",
+          "vertices": 15372
+        },
+        {
+          "material": "Bot_Jade",
+          "vertices": 3360
+        },
+        {
+          "material": "Bot_Mata",
+          "vertices": 3552
+        },
+        {
+          "material": "Bot_Musgo",
+          "vertices": 3312
+        },
+        {
+          "material": "Bot_Oliva",
+          "vertices": 3216
+        },
+        {
+          "material": "Bot_Verde",
+          "vertices": 3840
+        },
+        {
+          "material": "Cal",
+          "vertices": 42228
+        },
+        {
+          "material": "Carmim",
+          "vertices": 2784
+        },
+        {
+          "material": "Coqueiro",
+          "vertices": 21216
+        },
+        {
+          "material": "Ferro",
+          "vertices": 46284
+        },
+        {
+          "material": "Flor",
+          "vertices": 3132
+        },
+        {
+          "material": "Giz",
+          "vertices": 5187
+        },
+        {
+          "material": "Indigo",
+          "vertices": 33048
+        },
+        {
+          "material": "Jade",
+          "vertices": 34200
+        },
+        {
+          "material": "JutaClara",
+          "vertices": 90
+        },
+        {
+          "material": "Luz",
+          "vertices": 4308
+        },
+        {
+          "material": "Madeira",
+          "vertices": 28668
+        },
+        {
+          "material": "Marca",
+          "vertices": 20466
+        },
+        {
+          "material": "Mata",
+          "vertices": 37800
+        },
+        {
+          "material": "Musgo",
+          "vertices": 30600
+        },
+        {
+          "material": "Ocre",
+          "vertices": 396
+        },
+        {
+          "material": "Ouro",
+          "vertices": 5976
+        },
+        {
+          "material": "Pedra",
+          "vertices": 55314
+        },
+        {
+          "material": "Petala",
+          "vertices": 2844
+        },
+        {
+          "material": "PortaAzul",
+          "vertices": 36720
+        },
+        {
+          "material": "PortaCedro",
+          "vertices": 15480
+        },
+        {
+          "material": "Rebite",
+          "vertices": 2160
+        },
+        {
+          "material": "Reparo",
+          "vertices": 36096
+        },
+        {
+          "material": "Telha",
+          "vertices": 53364
+        },
+        {
+          "material": "Verde",
+          "vertices": 37800
+        },
+        {
+          "material": "Vidro",
+          "vertices": 26640
         }
       ]
     }

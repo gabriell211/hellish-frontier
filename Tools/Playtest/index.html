@@ -16,6 +16,7 @@
     <span>CAMPO DE TREINO</span>
   </div>
   <div class="tools">
+    <button id="map" disabled aria-label="Mapa do campo" title="Mapa do campo (M)"><svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg></button>
     <button id="guide" aria-label="Guia dos controles" title="Controles (Tab)">?</button>
     <button disabled id="rain" aria-label="Chuva" aria-pressed="false" title="Chuva (C)"><svg viewBox="0 0 24 24"><path d="M5.4 14.4A4.5 4.5 0 0 1 6 5.5a6.3 6.3 0 0 1 11.7 1.3A4 4 0 0 1 19 14.6M9 14l-2 5m7-5-3 7m7-5-1.5 3.5"/></svg><span>CHUVA &nbsp; C</span></button>
     <button id="light" disabled aria-label="Alternar clima e horário" title="Clima e horário (L)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg></button>
@@ -29,9 +30,11 @@
     <button id="start" disabled><span>PREPARANDO O CAMPO</span><svg viewBox="0 0 33 25" fill="currentColor"><path d="M2 3h6l8 9-8 10H2l8-10ZM14 3h6l8 9-8 10h-6l8-10Z"/></svg></button>
     <div id="progress"></div>
     <button id="tour" hidden>EXPLORAR A VILA &nbsp; ↗</button>
+    <button id="continue" hidden>CONTINUAR A PÉ  »</button>
     <div id="best"></div>
   </section>
   <div id="settings" hidden>
+    <div id="loadout" role="group" aria-label="Selecione a arma para o combate"></div>
     <button id="gun"></button><button id="scope"></button><button id="suppress"></button>
   </div>
   <div id="deck">
@@ -40,12 +43,12 @@
     <nav id="stages" aria-label="Setores de treinamento"></nav>
   </div>
   <footer>
-    <div class="keys"><span><kbd>WASD</kbd> Mover</span><span><kbd>SHIFT</kbd> Correr</span><span><kbd>ESPAÇO</kbd> Pular</span>
+    <div class="keys"><span><kbd>M</kbd> Mapa</span><span><kbd>WASD</kbd> Mover</span><span><kbd>SHIFT</kbd> Correr</span><span><kbd>ESPAÇO</kbd> Pular</span>
     <span><svg viewBox="0 0 17 23"><rect x="2" y="1" width="13" height="20" rx="6" fill="none" stroke="currentColor"/><path d="M3 6q0-4 5-4v7H3z"/></svg> Atirar</span>
     <span><svg viewBox="0 0 17 23"><rect x="2" y="1" width="13" height="20" rx="6" fill="none" stroke="currentColor"/><path d="M14 6q0-4-5-4v7h5z"/></svg> Mirar</span>
     <span><kbd>R</kbd> Recarregar</span><span><kbd>F</kbd> Reiniciar</span><span><kbd>H</kbd> Explorar</span></div>
     <div class="mobile">Arraste para mirar • Use o controle à esquerda para andar</div>
-    <aside>SERRA DO SINO <b>/</b> 0.3</aside>
+    <aside>SERRA DO SINO <b>/</b> 0.4</aside>
   </footer>
 </main>
 <div id="hud" hidden>
@@ -56,6 +59,9 @@
   <div id="mission"></div>
   <div id="radio"></div>
   <div id="hurt"></div>
+  <div id="bearing" hidden></div>
+  <button id="fieldMap" aria-label="Abrir mapa">M</button>
+
   <div id="sectorInfo"></div>
   <button id="interact" class="mobile">USAR</button>
   <div id="controls" class="mobile"><button id="farther" hidden aria-label="Diminuir ampliação">−</button><button id="closer" hidden aria-label="Aumentar ampliação">+</button><button id="swap">G</button><button id="optic">V</button><button id="muffle">B</button></div>
@@ -64,11 +70,50 @@
   <button id="pause" class="mobile" aria-label="Pausar">Ⅱ</button>
   <div class="mobile" id="joy"><div></div></div>
   <div class="mobile" id="actions"><button id="zoom">MIRA</button><button id="fire">TIRO</button><button id="mag">R</button></div>
-  <div id="caption">ESC &nbsp; PAUSAR</div>
+  <div id="caption">M &nbsp; MAPA &nbsp; · &nbsp; ESC &nbsp; PAUSAR</div>
 </div>
+<dialog id="atlas" class="panel" aria-label="Mapa do campo de treinamento">
+  <header><div><small>SERRA DO SINO &nbsp; / &nbsp; BRASIL</small>MAPA DO CAMPO</div><button aria-label="Fechar mapa">×</button></header>
+  <div class="plan">
+    <svg viewBox="0 0 900 380" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#99c9bf" opacity=".13"/></pattern>
+        <pattern id="stripe" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><path d="M0 0V8" stroke="#ef8a52" stroke-width="3" opacity=".34"/></pattern>
+        <g id="range"><path d="M-39 48h78v205h-78z"/><path d="M-23 54v190m46 0V54M-36 214h72M-36 106h72M-36 144h72" class="fine"/></g>
+        <g id="house"><rect x="-20" y="-15" width="40" height="30"/><path d="M-19 0h38M-19 0l10-14m-10 14 10 14M19 0 9-14M19 0 9 14" class="fine"/></g>
+      </defs>
+      <rect width="900" height="380" fill="url(#grid)"/>
+      <g fill="#30464a" stroke="#6b8483" stroke-width="1.4">
+        <path d="M30 263H870V349H30Z" fill="#23383e"/>
+        <path d="M40 309H860" stroke="#93a69c" stroke-dasharray="13 13"/>
+        <use href="#range" x="66"/><use href="#range" x="834"/>
+        <path d="M174 255v-117h32v-28h80v28h32v117zM181 190h60v-72m11 0v72h58" />
+        <path d="M339 171V26h114v145" fill="url(#stripe)" stroke="#d48154"/>
+        <path d="M354 255v-74h84v74zM355 195h23v45h-23z"/>
+        <path d="M493 255v-234h46v234Z"/>
+        <use href="#house" x="468" y="228"/><use href="#house" x="564" y="226"/>
+        <use href="#house" x="468" y="182"/><use href="#house" x="564" y="180"/>
+        <use href="#house" x="468" y="136"/><use href="#house" x="564" y="134"/>
+        <use href="#house" x="468" y="90"/><use href="#house" x="564" y="88"/>
+        <path d="M619 255V70h82v185ZM621 114h78m-78 36h78m-78 36h78M621 222h78"/>
+        <path d="M66 255v34m180-34v34m150-42v42m120-34v34m144-34v34m174-34v34" stroke="#daeaca" stroke-width="2" stroke-dasharray="3 4"/>
+      </g>
+    </svg>
+    <div id="destinations"></div><i id="playerPin"></i>
+  </div>
+  <div class="legend"><span id="here"></span><span>Escolha um setor para ir direto</span></div>
+</dialog>
+<dialog id="rack" class="panel" aria-label="Armas da bancada">
+  <header><div><small>ARSENAL &nbsp; / &nbsp; BANCADA</small>ESCOLHA UMA ARMA</div><button aria-label="Fechar arsenal">×</button></header>
+  <div id="options"></div>
+  <div class="legend">Equipe a arma e siga pela saída da frente até a arena.</div>
+</dialog>
 <dialog id="manual">
   <header>GUIA DO CAMPO <button id="close" aria-label="Fechar">×</button></header>
   <div class="help">
+   <h2>Campo aberto</h2>
+   <p><kbd>M</kbd> Mapa e viagem rápida. Pela avenida, entre a pé em qualquer setor. Volte pelo mesmo caminho para trocar de prova.</p>
+   <p>Escolha uma arma com <kbd>G</kbd> ou use <kbd>E</kbd> junto à bancada. Atravesse o arsenal para enfrentar três ondas na arena. Use as caixas como cobertura e recue para a oficina se precisar recuperar a vida.</p>
    <h2>Movimento</h2>
    <p><kbd>W A S D</kbd> Andar <kbd>Shift</kbd> Correr</p>
    <p><kbd>Espaço</kbd> Saltar <kbd>Ctrl</kbd> Deslizar</p>
@@ -79,7 +124,7 @@
    <p><kbd>G</kbd> Trocar arma <kbd>R</kbd> Recarregar</p>
    <p><kbd>V</kbd> Óptica <kbd>B</kbd> Silenciador</p>
    <h2>Circuito</h2>
-   <p><kbd>1 – 7</kbd> Escolher setor <kbd>F</kbd> Reiniciar</p>
+   <p><kbd>1 – 8</kbd> Escolher setor <kbd>F</kbd> Reiniciar</p>
    <p><kbd>C</kbd> Chuva <kbd>L</kbd> Clima e horário</p>
    <p><kbd>H</kbd> Explorar a vila <kbd>Esc</kbd> Pausar</p>
    <p>Na tela de toque, arraste para mirar e use o botão de ação que aparece perto de cada obstáculo.</p>

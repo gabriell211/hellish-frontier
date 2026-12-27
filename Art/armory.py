@@ -23,6 +23,7 @@ field = here.parent / 'Field'
 out = field / 'Armory'
 palette = json.loads((field / 'scene.json').read_text())['materials']
 reload_only = '--reload-parts' in sys.argv
+single = 'Workshop' if '--workshop' in sys.argv else 'Bot' if '--bot' in sys.argv else None
 
 
 def moving_piece(name):
@@ -91,8 +92,9 @@ def build():
               'Silencer':novo_armas.silencer, 'Bot':novo_drone.build,
               'Workshop':novo_oficina.build}
     models.update(novo_reload.models())
-    manifest = json.loads((out/'arms.json').read_text())['meshes'] if reload_only else {}
+    manifest = json.loads((out/'arms.json').read_text())['meshes'] if reload_only or single else {}
     for name,create in models.items():
+        if single and name!=single:continue
         if not reload_only or moving_piece(name):
             manifest[name] = export_mesh(name,create)
     (out/'arms.json').write_text(json.dumps({'meshes':manifest},indent=2)+'\n')
@@ -104,6 +106,7 @@ def shade():
     from occlusion import visibility
     from patina import edge_wear
     for name,spec in json.loads((out/'arms.json').read_text())['meshes'].items():
+        if single and name!=single:continue
         if reload_only and not moving_piece(name):
             continue
         raw = zlib.decompress((out/(name+'.hfm')).read_bytes())
@@ -123,10 +126,10 @@ def shade():
         if name.startswith('Mag'):
             assert np.max(abs(mesh[:,0]))<.028 and mesh[:,2].max() < -.130
         if name=='Workshop':
-            assert np.all(np.max(abs(mesh[:,:3]),axis=0)<[5,6,4.5])
-            pairs = [((x,y,1.64),(t+u,4.85,1.6+v)) for x in (-2.5,0,2.5)
-                     for y in (-1.,0,1.) for t in (-1.45,0,1.45)
-                     for u,v in ((0.,0.),(.33,0.),(-.33,0.),(0.,.33),(0.,-.33))]
+            assert np.all(np.max(abs(mesh[:,:3]),axis=0)<[8.2,8.3,4.5])
+            pairs = [((x,y,1.64),(t,5.4,1.6)) for x in (-1.,0,1.)
+                     for y in (-1.,0,1.) for t in (2.25,3.4,4.55)]
+            pairs.extend(((x,-6,z),(x,8,z)) for x in (-1.,0.,1.) for z in (.21,1.72))
             start,end = np.array(pairs,np.float32).transpose(1,0,2).copy()
             direction = end-start
             length = np.linalg.norm(direction,axis=1)

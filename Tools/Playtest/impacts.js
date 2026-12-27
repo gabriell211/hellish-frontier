@@ -570,11 +570,15 @@ export function createImpacts(scene){
   function clear(){
     for(const mark of marks)remove(mark);
     for(const scar of walls)remove(scar);
-    walls.length=marks.length=bits.length=streaks.length=smoke.length=0;
+    walls.length=marks.length=0;
+    clearDebris();
+  }
+  function clearDebris(){
+    bits.length=streaks.length=smoke.length=0;
     chips.visible=sparks.visible=false;
     chips.count=sparks.count=0;
     drawSmoke(smoke);
     dirty=true;
   }
-  return {hit,advance,clear};
+  return {hit,advance,clear,clearDebris};
 }

@@ -166,7 +166,7 @@ const fragmentShader=`
 export async function readRunoff(scene,time,rain){
   const loader=new T.TextureLoader();
   const [canopy,atlas]=await Promise.all(['Canopy','Runoff'].map(name=>
-    loader.loadAsync('/Field/Textures/'+name+'.png')));
+    loader.loadAsync('/Field/Textures/'+name+'.png?map=4')));
   canopy.flipY=false;
   canopy.generateMipmaps=false;
   canopy.minFilter=canopy.magFilter=T.NearestFilter;

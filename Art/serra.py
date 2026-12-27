@@ -32,7 +32,7 @@ PLATES = [(-2.81,6.25,1.28),(2.93,10,1.66),(-.84,15.92,1.48),(3.85,20.75,3.81),
           (-3.52,25.71,2.07),(.6,32.92,1.65)]
 CRATES = [(2.72,6.02,1),(-1.05,11.25,1),(-1.97,11.23,2),(2.04,16.96,1),
           (2.99,16.94,2),(-3.7,23,1),(-2.8,23,1),(2.68,29.46,1), (3.53,29.46,2)]
-BAGS = [(.3,11.47),(-2.42,18.83),(.34,26.8),(-1.73,-4.9),(1.7,-4.9)]
+BAGS = [(.3,11.47),(-2.42,18.83),(.34,26.8),(-1.85,-4.9),(1.85,-4.9)]
 TWO_SIDED = {'Jade','Oliva','Carmim','Petala','Mata','Verde','Lima','Flor','Musgo','FolhaVaso'}
 
 
@@ -43,16 +43,11 @@ for tone in ('Jade','Oliva','Mata','Verde','Lima','Musgo','Ocre','Telha'):
 
 def training():
     m=Mason()
-    m.box('Rua',0,15,-.126,35,65,.25)
-    # A backing wall with an old gate at the south end.
-    m.box('Pedra',0,-6.7,1.35,22,.69,2.8)
-    m.box('Cal',0,-6.7,2.8,22,.79,.16)
+    m.box('Rua',0,20.25,-.126,24,54.5,.25)
+    # The old south gate opens onto the pedestrian promenade.
     for k in (-1,1):
-        m.box('Indigo',k*1.29,-6.29,1.44,2.56,.12,2.88)
-        for i in range(13):
-            m.box('Madeira',k*(.095+i*.199),-6.21,1.44,.028,.039,2.85)
-        for h in (.28,1.12,2.5):
-            m.box('Ferro',k*1.32,-6.18,h,2.54,.05,.11)
+        m.box('Pedra',k*6.83,-6.7,1.35,8.34,.69,2.8)
+        m.box('Cal',k*6.83,-6.7,2.8,8.34,.79,.16)
     import gate
     gate.details(m)
     for serial,(x,y,count) in enumerate(CRATES):
@@ -60,9 +55,9 @@ def training():
             supply.crate(m,x,y,row,serial+row)
     for cx,cy in BAGS:
         for row in range(4):
-            count = 4-row%2
+            count = (3 if cy<0 else 4)-row%2
             for i in range(count):
-                x = cx+(i-1.5+.5*(row%2))*.585
+                x = cx+(i-.5*(count-1))*.585
                 y = cy+m.rng.uniform(-.032,.032)
                 edge = -1 if i==0 else 1 if i==count-1 else 0
                 supply.sandbag(m,x,y,row,edge)

@@ -1,5 +1,7 @@
 import * as T from '/node_modules/three/build/three.module.js';
 import {createImpacts} from './impacts.js';
+import {origins} from './training.js';
+import {createSquad} from './combat.js';
 import {createTrace} from './collision.js';
 import {createDamage} from './damage.js';
 import {movableCover} from './raincover.js';
@@ -68,11 +70,11 @@ export async function view(canvas, progress) {
   scene.environmentIntensity=.31;
   pm.dispose();
   const loader=new T.TextureLoader(), tex={}, meshes={}, mats={}, vertex={};
-  const board=await (await fetch('/Field/scene.json',{cache:'no-cache'})).json();
+  const board=await (await fetch('/Field/scene.json?map=4',{cache:'no-cache'})).json();
   const names=[...new Set(Object.values(board.materials).map(x=>x.surface).filter(Boolean))];
   const folders={};
   for (const [folder,file] of [['Campus','areas'],['Armory','arms']]){
-    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?rig=1',{cache:'no-cache'})).json();
+    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?map=4',{cache:'no-cache'})).json();
     for(const [n,spec] of Object.entries(manifest.meshes)){
       board.meshes[n]=spec;
       folders[n]=folder;
@@ -93,11 +95,13 @@ export async function view(canvas, progress) {
       progress(++done/total);
     })),
     ...meshNames.map(async n=>{
-      const ab=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'.hfm?art='+(['Hills','Silencer'].includes(n)?3:2));
+      const path='/Field/'+(folders[n]||'Meshes')+'/'+n;
+      const version=['Workshop','Bot','Outpost','Course','Urban','Range','Plaza','Arena'].includes(n)?4:['Hills','Silencer'].includes(n)?3:2;
+      const ab=await fetch(path+'.hfm?art='+version);
       const raw=await new Response(ab.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
       if(raw.byteLength!==board.meshes[n].bytes)throw Error('Malha incompleta: '+n);
       if(!['Hills','Plate'].includes(n)){
-        const shade=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'_AO.hfm?art='+(n==='Silencer'?3:2));
+        const shade=await fetch(path+'_AO.hfm?art='+version);
         vertex[n]=new Uint8Array(await shade.arrayBuffer());
       }
       meshes[n]=new T.InterleavedBuffer(new Float32Array(raw),8);
@@ -113,7 +117,7 @@ export async function view(canvas, progress) {
   lime.flipY=false;lime.colorSpace=T.SRGBColorSpace;
   lime.wrapS=lime.wrapT=T.MirroredRepeatWrapping;
   lime.anisotropy=8;
-  const contact=await loader.loadAsync('/Field/Textures/Contact.png?art=2');
+  const contact=await loader.loadAsync('/Field/Textures/Contact.png?art=4');
   contact.flipY=false;
   contact.channel=1;
   for(const [name,m] of Object.entries(board.materials)){
@@ -243,28 +247,40 @@ export async function view(canvas, progress) {
     mesh.receiveShadow=name!=='Carbine';
     return mesh;
   }
-  const areas=['Village','Range','Urban','Course','Range','Village','Workshop'];
-  const objects={};
-  for(const name of ['Village','Outpost','Pickup','Palms','Stands','Hills','Range','Urban','Course','Workshop']){
-    const piece=objects[name]=model(name);
-    stage.add(piece);
+  const areas=['Village','Range','Urban','Course','Range','Arena','Workshop','Plaza'];
+  // Static scenery stays in its authoring coordinates. Rebase the groups at
+  // a gate so the player, weather, ballistics and audio share local metres.
+  const sectors=origins.map(()=>{
+    const group=new T.Group();
+    stage.add(group);
+    return group;
+  });
+  const objects={},fixturesBySector=[];
+  for(const [i,name] of areas.entries()){
+    const names=i===0?['Village','Outpost','Pickup','Palms','Stands']:[name];
+    fixturesBySector[i]=names.map(id=>{
+      const piece=id==='Range'&&i===4?objects.Range.clone():model(id);
+      objects[i===4?'Mirante':id]=piece;
+      sectors[i].add(piece);
+      return piece;
+    });
   }
-  const plate=model('Plate'), bot=model('Bot'), door=model('Door');
+  const glass=new T.Mesh(new T.BoxGeometry(2.06,14.04,.026),new T.MeshStandardMaterial({
+    name:'Vidro',color:0x9ac5d4,transparent:true,opacity:.21,roughness:.17,depthWrite:false}));
+  glass.position.set(0,1,4.17);
+  sectors[6].add(glass);
+  fixturesBySector[6].push(glass);
+  objects.Hills=model('Hills');
+  stage.add(objects.Hills);
+  const plate=model('Plate'),door=model('Door');
   const doors=[door,door.clone()];
-  doors.forEach((piece,i)=>{piece.position.set(-3.8+6*i,6,0);stage.add(piece)});
+  doors.forEach((piece,i)=>{piece.position.set(-3.8+6*i,6,0);sectors[2].add(piece)});
   const rod=new T.CylinderGeometry(.027,.043,1,10);
   const steel=new T.MeshStandardMaterial({name:'Ferro',color:0x514739,metalness:.6,roughness:.63});
-  const glint=new T.MeshBasicMaterial({color:0xffc959});
+  const squad=createSquad(scene,stage,model);
   const plates=board.plates.map((p,i)=>{
     const piece=plate.clone();
     piece.position.set(...p);piece.userData.index=i;stage.add(piece);return piece;
-  });
-  const bots=plates.slice(0,3).map((p,i)=>{
-    const piece=bot.clone();piece.userData.index=i;
-    const spark=new T.Mesh(new T.OctahedronGeometry(.11,1),glint);
-    spark.position.set(-.31,-.75,1.15);
-    piece.add(spark);
-    stage.add(piece);return piece;
   });
   const posts=plates.map(()=>{
     const prop=new T.Mesh(rod,steel);prop.name='Post';
@@ -279,10 +295,12 @@ export async function view(canvas, progress) {
   viewModel.add(weapon);camera.add(viewModel);
   const covers={};
   await Promise.all([...new Set(areas)].map(async area=>{
-    const map=await loader.loadAsync('/Field/Textures/'+(area==='Village'?'Abrigo':'Cover'+area)+'.png');
+    const map=area==='Plaza'?new T.DataTexture(new Uint8Array([0]),1,1,T.RedFormat):
+      await loader.loadAsync('/Field/Textures/'+(area==='Village'?'Abrigo':'Cover'+area)+'.png?map=4');
     map.flipY=false;
     map.minFilter=map.magFilter=T.NearestFilter;
     map.generateMipmaps=false;
+    map.needsUpdate=true;
     covers[area]=map;
   }));
   const weather=makeWeather(scene,covers.Village);
@@ -295,7 +313,8 @@ export async function view(canvas, progress) {
     trace.invalidate(objects.Pickup);
     coverDirty=true;
   });
-  for(const mesh of [...Object.values(objects),...doors,...bots])if(mesh.name!=='Hills')trace.prepare(mesh);
+  const scenery=[...fixturesBySector.flat(),...doors];
+  for(const mesh of scenery)trace.prepare(mesh);
   const reflections=wetRoad(renderer,scene,mats.Rua,weapon,weather);
   const coating=coatedGlass(weapon,panorama);
   const direction=sunset.clone();
@@ -312,12 +331,22 @@ export async function view(canvas, progress) {
     Range:[[-2,.5,3.25],[2,.5,3.25],[-3,13,3.5],[3,22,3.5]],
     Urban:[[-3,9.5,2.7],[3,9.5,2.7],[-3,4.8,2.9],[3,4.8,2.9]],
     Course:[[0,3,3],[0,10,4.1],[0,16,3.5],[0,24,3.5]],
-    Workshop:[[-1.94,1.95,2.66],[1.94,1.95,2.66],[-1.45,4.42,2.61],[1.45,4.42,2.61]]
+    Plaza:[[-74,-6,4],[-20,-6,4],[0,-6,4],[24,-6,4]],
+    Arena:[[-5,5,4],[5,5,4],[-5,20,4],[5,20,4]],
+    Workshop:[[-5.94,1.95,2.68],[-2.06,1.95,2.68],[-1.45,4.42,2.61],[1.45,4.42,2.61]]
   };
 
   let sunny=false,state=null,level=0,area='Village',climate=0,cycle=0;
   let bolt=0,storm=0,thunderAt=0,thunder=false,gun=0,quiet=false;
-  let colliders=[],targets=plates;
+  let colliders=[],lane=0;
+  // Freeze the expensive shadow pass between camera moves. Follow the
+  // player along the avenue in overlapping strips instead of stretching it.
+  function trackSun(x,y){
+    if(x===sun.target.position.x&&-y===sun.target.position.z)return;
+    sun.target.position.set(x,0,-y);
+    sun.position.copy(sun.target.position).addScaledVector(sunset,39);
+    renderer.shadowMap.needsUpdate=true;
+  }
   const stormSky=new T.Color(.56,.645,.762);
   const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
   function atmosphere(){
@@ -412,23 +441,41 @@ export async function view(canvas, progress) {
     const event={rain:weather.rain.value,thunder,drips:weather.drips};
     thunder=false;return event;
   }
-  function location(index){
+  function location(index,restart=true){
     level=index;area=areas[index];
-    for(const [name,item] of Object.entries(objects)){
-      item.visible=name==='Hills'||name===area||
-        (area==='Village'&&['Outpost','Pickup','Palms'].includes(name))||
-        (index===0&&name==='Stands');
-    }
+    const [x,y]=origins[index];
+    sectors.forEach((sector,i)=>sector.position.set(origins[i][0]-x,origins[i][1]-y,0));
     fixtures[area].forEach((p,i)=>lamps[i].position.set(...p));
     weather.location(area,covers[area]);
-    impacts.clear();
-    truck.clear();
-    coverDirty=false;coverAge=0;
-    for(const d of doors){d.visible=index===2;d.rotation.z=0}
-    for(const m of [...bots,...plates,...posts])m.visible=false;
-    targets=index===5?bots:plates;
-    colliders=[...targets,...posts,...doors,...Object.values(objects).filter(o=>o.name!=='Hills'&&o.visible)];
+    if(restart){
+      impacts.clear();
+      truck.clear();
+      coverDirty=false;coverAge=0;
+    }else{
+      impacts.clearDebris();
+      if(area==='Village'&&repaintCover)coverDirty=true;
+    }
+    for(const d of doors)d.rotation.z=0;
+    for(const m of [...plates,...posts])m.visible=false;
+    squad.reset();
+    lane=NaN;
     refresh();
+  }
+  function districts(p){
+    const avenue=level===7;
+    const strip=avenue?Math.round(p.x/10)*10:0;
+    if(strip===lane)return;
+    lane=strip;
+    trackSun(strip,avenue?-6:level===6?5:12);
+    for(const [i,list] of fixturesBySector.entries()){
+      // The tall continuous facades occlude parallel training lanes.
+      // The plaza and both halves of the firing hall share sight lines.
+      const visible=i===level||i===7||(avenue&&Math.abs(origins[i][0]-strip)<38)
+        ||((level===5||level===6)&&(i===5||i===6));
+      for(const m of list)m.visible=visible;
+    }
+    for(const d of doors)d.visible=objects.Urban.visible;
+    colliders=[...plates,...posts,...scenery.filter(o=>o.visible)];
   }
   function training(enabled){
     objects.Stands.visible=enabled&&level===0;
@@ -444,18 +491,22 @@ export async function view(canvas, progress) {
     state=null;
   }
   function sync(p){
-    if(p.stage!==level)location(p.stage);
+    if(p.stage!==level)location(p.stage,false);
+    districts(p);
+    squad.sync(p);
     if(p.gun!==gun||!!p.quiet!==quiet)equip(p.gun,p.quiet);
     weapon.visible=!p.tour&&level!==3;
-    objects.Stands.visible=!p.tour&&level===0;
+    const approach=level===7&&objects.Village.visible;
+    objects.Stands.visible=!p.tour&&(level===0||approach);
     if(level===2){
       for(const [i,d] of doors.entries()){
         const angle=(i?p.doorB:p.doorA)*Math.PI/2;
         if(d.rotation.z!==angle){d.rotation.z=angle;state=null;renderer.shadowMap.needsUpdate=true}
       }
     }
-    for(const [i,m] of targets.entries()){
-      const item=p.marks[i];
+    if(level===5){state=null;return}
+    for(const [i,m] of plates.entries()){
+      const item=approach?{x:board.plates[i][0],y:board.plates[i][1],z:board.plates[i][2],alive:true,scale:1}:p.marks[i];
       const live=!!item?.alive;
       if(m.visible!==live){state=null;reflections.reset()}
       m.visible=live;
@@ -464,20 +515,16 @@ export async function view(canvas, progress) {
       if(!live)continue;
       m.position.set(item.x,item.y,item.z);
       m.scale.setScalar(item.scale);
-      if(level===1 || level===5 || level===6)state=null;
-      if(level===5){
-        m.rotation.z=Math.atan2(p.x-item.x,item.y-p.y);
-        m.children[0].visible=item.flash>.095;
-      }
-      if(level===6)m.rotation.x=-item.flash*1.6;
-      else if(level!==5)m.rotation.x=0;
+      if(level===1||level===6&&item.flash!==m.userData.flash)state=null;
+      m.userData.flash=item.flash;
+      m.rotation.x=level===6?-item.flash*1.6:0;
       if(support.visible){
         support.position.set(item.x,item.y+.06,item.z*.5);
         support.scale.set(item.scale,item.z,item.scale);
       }
     }
   }
-  location(0);training(true);equip(0,false);
+  location(0);districts({x:0});training(true);equip(0,false);
   function showWeapon(visible){weapon.visible=visible;state=null}
   // Read a single texel from the same wind-projected shelter map as rain.
   // A puddle outdoors shouldn't make the floor or furniture inside wet.
@@ -496,12 +543,13 @@ export async function view(canvas, progress) {
     return weather.rain.value*(1-T.MathUtils.smoothstep(h-y,.15,1.12));
   }
   function shoot(core,onImpact){
-    const contact=trace.cast(camera,colliders,level===4,core);
+    const contact=trace.cast(camera,level===5?[...squad.colliders,...colliders]:colliders,level===4,core);
     if(!contact)return -1;
     const {hit,direction}=contact;
-    const target=hit.object.userData.index??-1;
+    const target=level===7?-1:(hit.object.userData.index??-1);
     const wet=exposure(hit.point);
     const damage=hit.object===objects.Pickup?truck.hit(hit,direction):null;
+    if(level===5&&target>=0)hit.skipMark=true;
     const kind=impacts.hit(hit,direction,wet,gun,damage);
     if(damage){
       renderer.shadowMap.needsUpdate=true;
@@ -510,6 +558,30 @@ export async function view(canvas, progress) {
     if(kind)onImpact?.(kind,hit,target,wet,damage);
     state=null;
     return target;
+  }
+  function resolveShots(core,p,onShot,onImpact){
+    if(p.stage!==5||!p.incoming.length)return;
+    sync(p);
+    stage.updateMatrixWorld(true);
+    const eye=new T.Vector3(p.x,p.eye+p.z,-p.y);
+    for(const [i,event] of p.incoming.entries()){
+      const {x,y,z,aimX,aimY,aimZ,onTarget,gun}=event;
+      const from=new T.Vector3(x,z,-y);
+      const heading=new T.Vector3(aimX,aimZ,-aimY).sub(from);
+      const range=onTarget?heading.length():95;
+      heading.normalize();
+      const hit=trace.castFrom(from,heading,range,scenery);
+      core.resolveEnemy(i,+!hit);
+      onShot?.(event,!hit&&onTarget);
+      squad.tracer(from,heading,hit?.distance??range);
+      if(hit){
+        const wet=exposure(hit.point);
+        const kind=impacts.hit(hit,heading,wet,gun);
+        hit.distance=eye.distanceTo(hit.point);
+        if(kind)onImpact?.(kind,hit,-1,wet,null);
+      }
+    }
+    state=null;
   }
   function resize(){
     const gpu=renderer.getContext(), ext=gpu.getExtension('WEBGL_debug_renderer_info');
@@ -524,11 +596,21 @@ export async function view(canvas, progress) {
   }
   resize();
 
-  let wasMoving=false,shadowAge=0;
+  let wasMoving=false,shadowAge=0,arenaAge=0,remaining=0;
   function frame(p,seconds=0){
     if(p.marks)sync(p);
+    weather.follow(p.x,p.y);
+    if(level===5){
+      arenaAge+=seconds;
+      if(arenaAge>=.12||remaining!==p.hits){
+        arenaAge=0;
+        remaining=p.hits;
+        renderer.shadowMap.needsUpdate=true;
+      }
+    }
     const change=updateSky(seconds);
     const debris=impacts.advance(seconds);
+    const tracer=squad.advance(seconds);
     const moving=truck.advance(seconds);
     if(coverDirty&&weather.rain.value>0&&area==='Village'){
       coverAge+=seconds;
@@ -550,7 +632,7 @@ export async function view(canvas, progress) {
       wasMoving=moving;
     }
     const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,canvas.width,canvas.height].join('|');
-    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!moving&&!weather.rain.value)return;
+    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!tracer&&!moving&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil}=p;
     camera.position.set(x,(p.eye??1.64)+z,-y);
@@ -573,5 +655,5 @@ export async function view(canvas, progress) {
     renderer.render(scene,camera);
   }
   renderer.shadowMap.needsUpdate=true;
-  return {board,shoot,training,frame,resize,lighting,showWeapon,setRain,sky,climateState,location,sync};
+  return {board,shoot,resolveShots,training,frame,resize,lighting,showWeapon,setRain,sky,climateState,location,sync};
 }

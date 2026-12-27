@@ -129,7 +129,7 @@ def sensor(p):
 
 
 def arms(p):
-    # Left forearm carries a training emitter. Right hand grips the guard.
+    # Left forearm supports a quick-release weapon cradle. Right hand grips the guard.
     for s in (-1,1):
         joint = V((s*352,8,1414))
         elbow = V((s*375,-47,1145))
@@ -152,16 +152,21 @@ def arms(p):
     p.rail(GREY,(-346,-269,1193),(112,-280,1224),52,50,7)
     for k in range(6):
         p.box(GREY,(-310,-153-23*k,1271),(76,9,11),2)
-    for radius,y,length,key in [(77,-455,82,GREY),(56,-547,130,BASE),
-                                 (64,-609,30,EDGE),(52,-653,83,GREY),
-                                 (60,-690,47,ORANGE),(45,-714,12,BLACK)]:
-        p.pin(key,(-310,y,1150),Y,radius,length,16,3)
-    p.pin(GLOW,(-310,-720,1150),Y,22,4,16)
+    # The saddle holds the separate HF weapon at a 1.40 m bore height.
+    # Leave clearance at the rear for the magazine and its release travel.
     for s in (-1,1):
+        x=-310+51*s
         p.box(EDGE,(-310+74*s,-338,1125),(16,186,28),5)
         for i in range(5):
             p.box(BLACK,(-310+81*s,-181-21*i,1202),(6,12,51),2,rot(.26))
-        p.pipe(EDGE,(-310+56*s,-475,1150),(-310+56*s,-605,1150),8,7)
+        p.box(BASE,(x,-369,1307),(24,68,149),6)
+        p.box(ORANGE,(x,-369,1350),(26,68,21),3)
+        p.box(GREY,(-310+34*s,-369,1372),(32,68,26),5)
+        p.pin(EDGE,(x+s*11,-369,1324),X,16,15,10,3)
+    p.box(IVORY,(-310,-445,1156),(112,29,79),14)
+    p.box(BLACK,(-310,-461,1156),(77,8,37),6)
+    for k in range(4):
+        p.box(GREY,(-337+18*k,-466,1156),(6,5,33))
 
 
 def build():

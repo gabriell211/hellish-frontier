@@ -28,6 +28,9 @@ public:
     bool IsRecord() const { return bImproved; }
     bool CanSave() const { return bSaved; }
     bool ShowingHelp() const { return bHelp; }
+    bool ShowingMap() const { return bMap; }
+    int32 DisplayWeapon() const;
+    void Visit(int32 Sector);
 
 protected:
     virtual void BeginPlay() override;
@@ -73,9 +76,13 @@ private:
     bool bSaved = true;
     bool bFinalized = false;
     bool bHelp = false;
+    bool bMap = false;
 
     void BeginStage(int32 Stage, bool bTour=false);
+    void AnnounceStage();
     void FinishStage();
+    void ToggleMap();
+    void CloseMap();
     void SaveProgress();
     void PlayVoice(HFAudio::ECue Cue);
     void SyncLoadout();
@@ -106,13 +113,14 @@ private:
     void ToggleRain();
     void NextLight();
     void NextWeapon();
+    void SelectWeapon(int32 Index);
     void NextOptic();
     void ToggleSuppressor();
-    void UseDoor() { if (!bHelp) Session.Use(); }
+    void UseDoor();
     void Slide() { if (!bHelp) Session.Duck(); }
     void ShowHelp();
     void NextStage();
-    void RestartRun() { BeginStage(Session.Stage, Session.Exploring); }
+    void RestartRun();
     void ToggleExplore() { BeginStage(0,!Session.Exploring); }
     void Village() { BeginStage(0); }
     void Range() { BeginStage(1); }
@@ -121,4 +129,5 @@ private:
     void Precision() { BeginStage(4); }
     void Robots() { BeginStage(5); }
     void Workshop() { BeginStage(6); }
+    void Plaza() { BeginStage(7); }
 };
