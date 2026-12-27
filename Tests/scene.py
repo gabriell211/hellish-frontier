@@ -18,7 +18,8 @@ assert set(scene['meshes']) == {'Stands','Palms','Hills','Carbine','Village','Ou
 folders={name:'Meshes' for name in scene['meshes']}
 for folder, file, required in [
     ('Campus','areas.json',{'Door','Range','Course','Urban'}),
-    ('Armory','arms.json',{'SMG','Silencer','Marksman','Workshop','Bot'})
+    ('Armory','arms.json',{'SMG','Silencer','Marksman','Workshop','Bot','Grip','Support',
+        *(prefix+code for prefix in ('Body','Mag') for code in ('07','09','12'))})
 ]:
     package=json.loads((field/folder/file).read_text())
     assert set(package['meshes'])==required
@@ -98,7 +99,7 @@ for name in ('Course','Range','Urban','Workshop'):
     assert png('Cover'+name)==(512,1408,8,0)
 for i in range(7):
     assert png(f'Preview{i}')[:2]==(480,270)
-sounds={'Shot','Hit','Reload','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
+sounds={'Shot','Hit','ThreadOn','ThreadOff','Reload07','Reload09','Reload12','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
         *(f'Brief{i}' for i in range(7)),
         *(f'Step{floor}{i}' for floor in ('Wet','Dirt','Wood','Stone') for i in (1,2))}
 audio_cpp=(root/'Source/HellishFrontier/HFAudio.cpp').read_text()

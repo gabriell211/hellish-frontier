@@ -14,7 +14,7 @@ GOLD='Car_Brass'
 PAINT='Car_White'
 
 
-def chassis(p,long):
+def chassis(p,long,split=False):
     accent = 'Ocre' if long else 'Car_Flare'
     outer = 'Rebite' if long else 'Cinta'
     end = 646 if long else 507
@@ -31,10 +31,11 @@ def chassis(p,long):
     p.box(GUN,(0,246,-162),(19,8,35),2)
     p.box(outer,(0,278,-159),(58,76,42),5)
     p.box(STEEL,(0,278,-176),(61,79,13),2)
-    tilt = .16 if long else -.055
-    length = 88 if long else 133
-    p.box(GUN,(0,278+tilt*31,-172-length*.5),(44,65 if long else 45,length),4,rot(tilt))
-    p.box(outer,(0,278+tilt*77,-167-length),(47,69 if long else 49,16),3,rot(tilt))
+    if not split:
+        tilt = .16 if long else -.055
+        length = 88 if long else 133
+        p.box(GUN,(0,278+tilt*31,-172-length*.5),(44,65 if long else 45,length),4,rot(tilt))
+        p.box(outer,(0,278+tilt*77,-167-length),(47,69 if long else 49,16),3,rot(tilt))
     for side in (-1,1):
         p.box(BLACK,(side*30,211,-95),(6,130,22),2)
         p.box(STEEL,(side*34,227,-95),(6,74,15),2)
@@ -46,9 +47,10 @@ def chassis(p,long):
         p.box(SILVER,(side*39,153,-143),(5,19,6),1,rot(-.61))
         for i in range(5):
             p.box(BLACK,(side*21,138+3*i,-218+11*i),(4,54,4),.7,rot(-.28))
-        for i in range(3):
-            p.box(SILVER,(side*22,264+tilt*31+i*13,-176-length*.5),
-                  (2,5,length*.6),.6,rot(tilt))
+        if not split:
+            for i in range(3):
+                p.box(SILVER,(side*22,264+tilt*31+i*13,-176-length*.5),
+                      (2,5,length*.6),.6,rot(tilt))
         for y in (162,267):
             p.screw((side*35,y,-122),side*X,3)
     p.body(mat(STEEL),[(318,28,30,9,0),(end-13,28,30,9,0),(end,23,24,7,0)],-97,1.1)
@@ -167,15 +169,16 @@ def telescope(p):
         p.box('Car_Brass',(side*35,215,0),(5,1,1.6),.3)
 
 
-def weapon(long):
+def weapon(long,split=False):
     p = Model('HF12' if long else 'HF09')
-    chassis(p,long)
+    chassis(p,long,split)
     if long:
         telescope(p)
     else:
         reflex(p)
     p.commit()
-    carbine.hands(*(mat('Car_'+name) for name in ('Glove','Webbing','Carbon','Sleeve')))
+    if not split:
+        carbine.hands(*(mat('Car_'+name) for name in ('Glove','Webbing','Carbon','Sleeve')))
 
 
 def smg():
@@ -200,4 +203,10 @@ def silencer():
         p.box(BLACK,R@V((0,76,30.4)),(3,78,1),.38,R)
     for j in range(5):
         p.pin(STEEL if j!=3 else GOLD,(0,132+j*3,0),Y,30,2,32,.5)
+    # Single asymmetric witness mark visible from the eye during rotation.
+    for i,length in ((0,56),(-1,26),(-2,13),(6,25)):
+        R=rot(i*tau/16,'Y')
+        p.box(GOLD,R@V((0,33+length*.5,30.91)),(2.6,length,.22),.07,R)
+        p.box(GOLD,R@V((0,24,29.42)),(4.7,2.5,.32),.12,R)
+        p.box(GOLD,R@V((0,17.96,26.85)),(4.1,1.1,3.2),.22,R)
     p.commit()

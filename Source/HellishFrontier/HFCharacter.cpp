@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -22,12 +23,27 @@ namespace
     const FVector HipPosition(2, 14, -6.9);
     const FRotator HipRotation(0, -6, 0);
     const FString CareerSlot(TEXT("SerraDoSino_Training"));
-    const TCHAR* GunModel[] = {TEXT("Carbine"),TEXT("SMG"),TEXT("Marksman")};
+    const TCHAR* GunModel[] = {TEXT("Body07"),TEXT("Body09"),TEXT("Body12")};
+    const TCHAR* MagModel[] = {TEXT("Mag07"),TEXT("Mag09"),TEXT("Mag12")};
     const TCHAR* GunLabel[] = {TEXT("Carabina"),TEXT("Submetralhadora"),TEXT("Fuzil de precisão")};
     constexpr float Muzzles[] = {70.f,57.f,91.f};
     constexpr HFAudio::ECue Reports[] = {
         HFAudio::ECue::Shot07,HFAudio::ECue::Shot09,HFAudio::ECue::Shot12
     };
+    constexpr HFAudio::ECue ReloadCues[] = {
+        HFAudio::ECue::Reload07,HFAudio::ECue::Reload09,HFAudio::ECue::Reload12
+    };
+    // The split meshes have the same local origin as the full weapon. The
+    // Blender X-axis tilt becomes pitch in Unreal, in right-handed art space.
+    const FVector MagCenters[] = {FVector(30.2,0,-21.2),FVector(27.63,0,-23.85),FVector(28.3,0,-21.6)};
+    constexpr float MagTilts[] = {.240f,-.055f,.160f};
+    const FVector Handguard(42.5,0,-9.7);
+
+    void PivotPart(UStaticMeshComponent* Part, const FVector& Rest, const FVector& Position,
+                   const FQuat& Rotation)
+    {
+        Part->SetRelativeLocationAndRotation(Position-Rotation.RotateVector(Rest),Rotation);
+    }
 
     UStaticMesh* LoadGun(const TCHAR* Name)
     {
@@ -50,20 +66,22 @@ AHFCharacter::AHFCharacter()
     Camera->bUsePawnControlRotation = true;
     Camera->SetFieldOfView(88.f);
 
-    Carbine = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Carbine"));
-    Carbine->SetupAttachment(Camera);
+    const auto ViewPart=[this](const TCHAR* Name,USceneComponent* Parent)
+    {
+        auto* Part=CreateDefaultSubobject<UStaticMeshComponent>(FName(Name));
+        Part->SetupAttachment(Parent);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetOnlyOwnerSee(true);
+        Part->SetCastShadow(false);
+        return Part;
+    };
+    Carbine=ViewPart(TEXT("Carbine"),Camera);
     Carbine->SetRelativeLocationAndRotation(HipPosition, HipRotation);
-    Carbine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Carbine->SetGenerateOverlapEvents(false);
-    Carbine->SetOnlyOwnerSee(true);
-    Carbine->SetCastShadow(false);
-
-    Suppressor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Suppressor"));
-    Suppressor->SetupAttachment(Carbine);
-    Suppressor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Suppressor->SetGenerateOverlapEvents(false);
-    Suppressor->SetOnlyOwnerSee(true);
-    Suppressor->SetCastShadow(false);
+    Magazine=ViewPart(TEXT("Magazine"),Carbine);
+    Support=ViewPart(TEXT("Support"),Carbine);
+    Grip=ViewPart(TEXT("Grip"),Carbine);
+    Suppressor=ViewPart(TEXT("Suppressor"),Carbine);
 
     Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
     Flash->SetupAttachment(Carbine);
@@ -83,7 +101,9 @@ void AHFCharacter::BeginPlay()
     GetCharacterMovement()->DisableMovement();
     GetCharacterMovement()->SetComponentTickEnabled(false);
     SetActorEnableCollision(false);
-    Suppressor->SetStaticMesh(LoadGun(TEXT("Silencer")));
+    Suppressor->SetStaticMesh(LoadGun(TEXT("Silencer_Threaded")));
+    Support->SetStaticMesh(LoadGun(TEXT("Support")));
+    Grip->SetStaticMesh(LoadGun(TEXT("Grip")));
     if (UGameplayStatics::DoesSaveGameExist(CareerSlot,0))
         Career = Cast<UHFCareer>(UGameplayStatics::LoadGameFromSlot(CareerSlot,0));
     if (!Career) Career = NewObject<UHFCareer>(this);
@@ -104,6 +124,8 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("HFSprint", IE_Released, this, &AHFCharacter::EndSprint);
     Input->BindAction("HFAim", IE_Pressed, this, &AHFCharacter::StartAim);
     Input->BindAction("HFAim", IE_Released, this, &AHFCharacter::EndAim);
+    Input->BindAction("HFZoomIn", IE_Pressed, this, &AHFCharacter::ZoomIn);
+    Input->BindAction("HFZoomOut", IE_Pressed, this, &AHFCharacter::ZoomOut);
     Input->BindAction("HFFire", IE_Pressed, this, &AHFCharacter::StartFire);
     Input->BindAction("HFFire", IE_Released, this, &AHFCharacter::EndFire);
     Input->BindAction("HFReload", IE_Pressed, this, &AHFCharacter::BeginReload);
@@ -143,6 +165,7 @@ void AHFCharacter::SaveProgress()
 
 void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 {
+    StopHandlingSound();
     Session.Begin(Stage);
     Session.Exploring=bTour;
     bTrigger=bWantsAim=bWantsSprint=bImproved=bFinalized=bHelp=false;
@@ -166,6 +189,7 @@ void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 void AHFCharacter::ShowHelp()
 {
     bHelp=!bHelp;
+    if (HandlingSound.IsValid()) HandlingSound->SetPaused(bHelp);
     if (!bHelp) return;
     bTrigger=bWantsAim=bWantsSprint=false;
     EndSlideSound();
@@ -179,6 +203,7 @@ void AHFCharacter::FinishStage()
     bFinalized=true;
     bTrigger=bWantsSprint=bWantsAim=bHelp=false;
     EndSlideSound();
+    StopHandlingSound();
     if (Session.Status==2)
     {
         PlayVoice(HFAudio::ECue::Retry);
@@ -225,7 +250,8 @@ void AHFCharacter::ToggleRain()
 
 void AHFCharacter::NextWeapon()
 {
-    if (Session.Status) return;
+    if (Session.Status || Session.AttachmentLeft) return;
+    StopHandlingSound();
     Session.Equip((Session.Weapon+1)%3,Session.Optic,Session.Suppressed);
     Feedback=GunLabel[Session.Weapon];
     CaptionTime=1.6f;
@@ -235,8 +261,9 @@ void AHFCharacter::NextWeapon()
 
 void AHFCharacter::NextOptic()
 {
-    if (Session.Status) return;
+    if (Session.Status || Session.AttachmentLeft) return;
     Session.Equip(Session.Weapon,1-Session.Optic,Session.Suppressed);
+    if (!Session.ReloadLeft) StopHandlingSound();
     Feedback=Session.Optic ? TEXT("Mira avançada") : TEXT("Mira padrão");
     CaptionTime=1.6f;
     SaveProgress();
@@ -244,21 +271,36 @@ void AHFCharacter::NextOptic()
 
 void AHFCharacter::ToggleSuppressor()
 {
-    if (Session.Status) return;
-    Session.Equip(Session.Weapon,Session.Optic,!Session.Suppressed);
-    Feedback=Session.Suppressed ? TEXT("Silenciador instalado") : TEXT("Silenciador removido");
-    CaptionTime=1.6f;
-    SyncLoadout();
-    SaveProgress();
+    if (Session.Status || Session.ReloadLeft || Session.AttachmentLeft) return;
+    if (bHelp)
+    {
+        Session.Equip(Session.Weapon,Session.Optic,!Session.Suppressed);
+        SyncLoadout();
+        SaveProgress();
+        return;
+    }
+    Session.ToggleSuppressor();
+    if (!Session.AttachmentLeft) return;
+    bTrigger=false;
+    StopHandlingSound();
+    HandlingSound=HFAudio::Play(this,Session.Suppressed ?
+        HFAudio::ECue::ThreadOff : HFAudio::ECue::ThreadOn,.5f);
 }
 
 void AHFCharacter::SyncLoadout()
 {
     const bool bArmed=!Session.Exploring && Session.Stage!=3;
     Carbine->SetStaticMesh(LoadGun(GunModel[Session.Weapon]));
+    Magazine->SetStaticMesh(LoadGun(MagModel[Session.Weapon]));
     Carbine->SetVisibility(bArmed);
+    Magazine->SetVisibility(bArmed);
+    Support->SetVisibility(bArmed);
+    Grip->SetVisibility(false);
+    Magazine->SetRelativeTransform(FTransform::Identity);
+    Support->SetRelativeTransform(FTransform::Identity);
+    CurrentZoom=Session.Zoom();
     const float Muzzle=Muzzles[Session.Weapon];
-    Suppressor->SetRelativeLocation(FVector(Muzzle,0,-9.7));
+    Suppressor->SetRelativeLocationAndRotation(FVector(Muzzle,0,-9.7),FRotator::ZeroRotator);
     Suppressor->SetVisibility(bArmed && Session.Suppressed);
     Flash->SetRelativeLocation(FVector(Muzzle+(Session.Suppressed ? 17.f : 1.f),0,-9.7));
     Flash->SetIntensity(Session.Suppressed ? 340.f : 3600.f);
@@ -278,17 +320,27 @@ void AHFCharacter::SyncPosition()
 
 void AHFCharacter::Turn(float Value)
 {
-    if (!bHelp && !Session.Status) AddControllerYawInput(Value/FMath::Lerp(1.f,Session.Zoom(),AimAlpha));
+    if (!bHelp && !Session.Status) AddControllerYawInput(Value/FMath::Lerp(1.f,CurrentZoom,AimAlpha));
 }
 
 void AHFCharacter::Look(float Value)
 {
-    if (!bHelp && !Session.Status) AddControllerPitchInput(Value/FMath::Lerp(1.f,Session.Zoom(),AimAlpha));
+    if (!bHelp && !Session.Status) AddControllerPitchInput(Value/FMath::Lerp(1.f,CurrentZoom,AimAlpha));
+}
+
+void AHFCharacter::ChangeZoom(int32 Delta)
+{
+    if (!bWantsAim || bHelp || Session.Exploring || Session.Stage==3 || Session.Status ||
+        Session.ReloadLeft || Session.AttachmentLeft) return;
+    Session.AdjustZoom(Delta);
+    Feedback=Session.Weapon==1 ? TEXT("Mira fixa na HF-09") :
+        FString::Printf(TEXT("Ampliação   %.1fx"),Session.Zoom());
+    CaptionTime=.85f;
 }
 
 void AHFCharacter::StartFire()
 {
-    if (bHelp || Session.Exploring || Session.Stage==3 || Session.Status) return;
+    if (bHelp || Session.Exploring || Session.Stage==3 || Session.Status || Session.AttachmentLeft) return;
     bTrigger=true;
     FireShot();
 }
@@ -300,8 +352,15 @@ void AHFCharacter::BeginReload()
     if (Session.ReloadLeft>0.f)
     {
         bTrigger=false;
-        HFAudio::Play(this,HFAudio::ECue::Reload,.44f);
+        StopHandlingSound();
+        HandlingSound=HFAudio::Play(this,ReloadCues[Session.Weapon],.5f);
     }
+}
+
+void AHFCharacter::StopHandlingSound()
+{
+    if (HandlingSound.IsValid()) HandlingSound->Stop();
+    HandlingSound.Reset();
 }
 
 void AHFCharacter::FireShot()
@@ -414,8 +473,16 @@ void AHFCharacter::Tick(float DeltaSeconds)
     const float Yaw=FMath::DegreesToRadians(static_cast<float>(GetControlRotation().Yaw));
     const float Walk=bWantsAim ? .54f : 1.f;
     const int32 Threat=Session.Threat();
+    const bool bThreading=Session.AttachmentLeft>0.f;
     const float OldX=Session.X, OldY=Session.Y, OldZ=Session.Z;
     Session.Move(DeltaSeconds,StrafeAxis*Walk,ForwardAxis*Walk,Yaw,bWantsSprint && !bWantsAim);
+    if (bThreading && !Session.AttachmentLeft)
+    {
+        SyncLoadout();
+        SaveProgress();
+        Feedback=Session.Suppressed ? TEXT("Silenciador instalado") : TEXT("Silenciador removido");
+        CaptionTime=1.3f;
+    }
     SyncPosition();
     const float Distance=FMath::Sqrt(FMath::Square(Session.X-OldX)+FMath::Square(Session.Y-OldY));
     UpdateFootsteps(Distance,OldZ>0.f && Session.Z<=0.f);
@@ -429,22 +496,119 @@ void AHFCharacter::Tick(float DeltaSeconds)
     AnimateWeapon(DeltaSeconds);
 }
 
+void AHFCharacter::AnimateMagazine(float T, const FRotator& BodyRotation)
+{
+    const auto Ease=[T](float A,float B) { return FMath::SmoothStep(A,B,T); };
+    const FVector Center=MagCenters[Session.Weapon];
+    const float Angle=MagTilts[Session.Weapon];
+    const FVector ExitAxis(FMath::Sin(Angle),0,-FMath::Cos(Angle));
+    const float Pull=Ease(.23f,.37f)-Ease(.62f,.739f);
+    const float Away=Ease(.325f,.45f)-Ease(.54f,.675f);
+    const float Seat=Ease(.75f,.79f)-Ease(.79f,.825f);
+    // Clear the well along its own axis, then take the spent magazine below
+    // the frame. Exchange out of sight and bring the fresh one up by the heel.
+    const bool bFresh=T>=.5f;
+    const FVector Drop=BodyRotation.UnrotateVector(FVector(bFresh ? 2 : -7,-7,-48));
+    const FVector Destination=Center+ExitAxis*(14.f*Pull-.48f*Seat)+Drop*Away;
+    const FQuat Twist=FRotator(Away*(bFresh ? -15.f : 11.f),Away*9.f,0).Quaternion();
+    PivotPart(Magazine,Center,Destination,Twist);
+
+    const bool bHolding=T>=.19f && T<.83f;
+    Grip->SetVisibility(bHolding);
+    Support->SetVisibility(!bHolding);
+    if (bHolding)
+    {
+        const FQuat Mount=FRotator(FMath::RadiansToDegrees(Angle-MagTilts[0]),0,0).Quaternion();
+        PivotPart(Grip,MagCenters[0],Destination,Twist*Mount);
+    }
+    else
+    {
+        const float Reach=Ease(.025f,.19f)-Ease(.83f,.975f);
+        const FVector Palm=FMath::Lerp(Handguard,Center,Reach)+
+            FVector(0,-3,-3)*FMath::Sin(UE_PI*Reach);
+        PivotPart(Support,Handguard,Palm,FRotator(-36.f*Reach,0,0).Quaternion());
+    }
+}
+
+void AHFCharacter::AnimateSuppressor(float T)
+{
+    // Installation and removal traverse the same physical path in reverse.
+    if (Session.Suppressed) T=1.f-T;
+    const auto Ease=[T](float A,float B) { return FMath::SmoothStep(A,B,T); };
+    const float Approach=Ease(.11f,.29f);
+    const float First=Ease(.29f,.477f);
+    const float Second=Ease(.562f,.75f);
+    const float Turn=(First+Second)*.5f;
+    const FVector Muzzle(Muzzles[Session.Weapon],0,-9.7);
+    const FVector Socket=Muzzle+FVector(1.6f*(1.f-Turn),0,0)+FVector(14,-27,-61)*(1.f-Approach);
+    Suppressor->SetVisibility(T>.105f);
+    Suppressor->SetRelativeLocationAndRotation(Socket,FRotator(0,0,96.f*(Turn-1.f)));
+    // The wrist resets between turns without backing out the accessory.
+    const float Hold=Ease(0.f,.105f)-Ease(.75f,.985f);
+    const float Wrist=First-Ease(.477f,.56f)+Second;
+    const FVector Palm=FMath::Lerp(Handguard,Socket+FVector(8,0,0),Hold)
+        +FVector(0,-5,-7)*FMath::Sin(UE_PI*Hold);
+    PivotPart(Support,Handguard,Palm,FRotator(0,0,(48.f*Wrist-62.f)*Hold).Quaternion());
+}
+
 void AHFCharacter::AnimateWeapon(float DeltaSeconds)
 {
-    const bool bScoped=bWantsAim && !Session.Status && !Session.ReloadLeft && Session.Stage!=3;
+    const bool bReload=Session.ReloadLeft>0.f && !Session.Status;
+    const bool bThread=Session.AttachmentLeft>0.f && !Session.Status;
+    const bool bScoped=bWantsAim && !Session.Status && !bReload && !bThread && Session.Stage!=3;
     AimAlpha=FMath::FInterpTo(AimAlpha,bScoped ? 1.f : 0.f,DeltaSeconds,17.f);
+    CurrentZoom=FMath::FInterpTo(CurrentZoom,Session.Zoom(),DeltaSeconds,20.f);
     const float Hip=1.f-AimAlpha;
     const float Bob=bStepping ? (bWantsSprint ? 1.f : .67f)*Hip : 0.f;
     const float StepPhase=UE_PI*(StepProgress+(bRightFoot ? 1.f : 0.f));
-    const float Lower=FMath::Sin(UE_PI*Session.ReloadLeft/1.45f);
     FVector Offset=HipPosition*Hip;
     Offset.X-=Session.Recoil*2.2f;
-    Offset.Y+=Bob*FMath::Sin(StepPhase)*.85f-Lower*4.5f;
-    Offset.Z+=Bob*FMath::Cos(StepPhase*2.f)*.45f-Lower*9.f;
-    const FRotator Rotation(Session.Recoil*(.65f+Hip*1.4f)-Lower*14.f,
-        HipRotation.Yaw*Hip,Lower*-32.f+Session.Slide*21.f);
+    Offset.Y+=Bob*FMath::Sin(StepPhase)*.85f;
+    Offset.Z+=Bob*FMath::Cos(StepPhase*2.f)*.45f;
+    FRotator Rotation(Session.Recoil*(.65f+Hip*1.4f),HipRotation.Yaw*Hip,Session.Slide*21.f);
+    // Frame the active part at a common distance regardless of barrel length.
+    // On ultrawide screens, move it forward to keep the hand in the frame.
+    const auto FramePart=[this,&Offset,&Rotation,bThread](const FVector& Center,FVector Focus,
+        const FRotator& Pose,float Blend)
+    {
+        if (const auto* Player=Cast<APlayerController>(GetController()))
+        {
+            int32 Width=0,Height=0;
+            Player->GetViewportSize(Width,Height);
+            if (Height>0) Focus.X*=FMath::Clamp(Width/(2.f*Height),1.f,bThread ? 1.2f : 2.f);
+        }
+        Offset=FMath::Lerp(Offset,Focus-Pose.RotateVector(Center),Blend);
+        Rotation=FQuat::Slerp(Rotation.Quaternion(),Pose.Quaternion(),Blend).Rotator();
+    };
+    if (bReload)
+    {
+        const float T=1.f-Session.ReloadLeft/FHFTraining::ReloadDuration;
+        const float Cant=FMath::SmoothStep(0.f,.21f,T)-FMath::SmoothStep(.81f,1.f,T);
+        const float Tap=FMath::SmoothStep(.76f,.80f,T)-FMath::SmoothStep(.80f,.86f,T);
+        const float Sway=FMath::SmoothStep(.24f,.5f,T)-FMath::SmoothStep(.5f,.739f,T);
+        FramePart(MagCenters[Session.Weapon],FVector(50,-1.8f+Sway,.3f+Sway+Tap),
+                  FRotator(11.f+2.f*Sway-2.5f*Tap,-52.f+3.f*Sway,28.f+3.f*Sway-2.f*Tap),Cant);
+        AnimateMagazine(T,Rotation);
+    }
+    else if (bThread)
+    {
+        const float T=1.f-Session.AttachmentLeft/FHFTraining::AttachmentDuration;
+        const float Reach=FMath::SmoothStep(0.f,.27f,T)-FMath::SmoothStep(.76f,1.f,T);
+        FramePart(FVector(Muzzles[Session.Weapon],0,-9.7),FVector(48.6,-7.4,2.6),
+                  FRotator(8.9,-56.7,14),Reach);
+        AnimateSuppressor(T);
+    }
+    else
+    {
+        Magazine->SetRelativeTransform(FTransform::Identity);
+        Support->SetRelativeTransform(FTransform::Identity);
+        Support->SetVisibility(!Session.Exploring && Session.Stage!=3);
+        Grip->SetVisibility(false);
+        Suppressor->SetRelativeLocationAndRotation(FVector(Muzzles[Session.Weapon],0,-9.7),FRotator::ZeroRotator);
+        Suppressor->SetVisibility(!Session.Exploring && Session.Stage!=3 && Session.Suppressed);
+    }
     Carbine->SetRelativeLocationAndRotation(Offset,Rotation);
-    const float Magnification=FMath::Lerp(1.f,Session.Zoom(),AimAlpha);
+    const float Magnification=FMath::Lerp(1.f,CurrentZoom,AimAlpha);
     Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(
         FMath::Tan(FMath::DegreesToRadians(44.f))/Magnification))+Session.Recoil*.65f);
     Flash->SetVisibility(FlashLeft>0.f);

@@ -3,8 +3,79 @@
 #include <cassert>
 #include <cstdio>
 
+static void TestZoom()
+{
+    FHFTraining T;
+    struct Scope { int Gun,Sight; float Default,Min,Max; };
+    for (auto S : {Scope{0,0,2,1.5f,4},Scope{0,1,4.5f,2,6},Scope{2,0,4,2,6},Scope{2,1,7,3,10}})
+    {
+        T.Equip(S.Gun,S.Sight,false);
+        assert(T.Zoom()==S.Default);
+        T.AdjustZoom(1); assert(T.Zoom()==S.Default+.5f);
+        T.AdjustZoom(-100); assert(T.Zoom()==S.Min);
+        T.AdjustZoom(100); assert(T.Zoom()==S.Max);
+    }
+    for (int Sight : {0,1})
+    {
+        T.Equip(1,Sight,false);
+        T.AdjustZoom(5);
+        assert(T.Zoom()==(Sight ? 4.5f : 1.45f));
+    }
+    T.Begin(4);
+    T.Equip(0,0,true); assert(T.Zoom()==4);
+    T.Equip(2,1,false); assert(T.Zoom()==10);
+    T.Equip(0,1,false); assert(T.Zoom()==6);
+    T.AdjustZoom(-2);
+    T.Equip(2,0,false); assert(T.Zoom()==6);
+    T.Begin(0);
+    T.Exploring=true; T.AdjustZoom(-3); assert(T.Zoom()==2.8f);
+    T.Begin(0); assert(T.Zoom()==6);
+    T.Equip(0,1,false); assert(T.Zoom()==5);
+}
+
+static void TestHandling()
+{
+    for (int Gun : {0,1,2})
+    {
+        FHFTraining T;
+        T.Equip(Gun,0,false);
+        const float Zoom=T.Zoom();
+        assert(T.Fire());
+        T.ToggleSuppressor();
+        assert(T.AttachmentLeft==1.15f);
+        T.Move(.6f,0,0,0,false);
+        T.ToggleSuppressor(); T.Reload(); T.AdjustZoom(1); T.Equip((Gun+1)%3,1,true);
+        assert(!T.Fire() && !T.Suppressed && T.Weapon==Gun && !T.Optic && !T.ReloadLeft && T.Zoom()==Zoom);
+        T.Move(.55f,0,0,0,false);
+        assert(T.Suppressed && !T.AttachmentLeft);
+        T.Reload();
+        assert(T.ReloadLeft==1.45f);
+        T.ToggleSuppressor();
+        assert(!T.AttachmentLeft);
+        T.Move(.6f,0,0,0,false); T.Move(.6f,0,0,0,false);
+        assert(T.Rounds==T.Capacity()-1 && !T.Fire());
+        T.Move(.25f,0,0,0,false);
+        assert(!T.ReloadLeft && T.Rounds==T.Capacity());
+        T.ToggleSuppressor();
+        T.Move(.3f,0,0,0,false);
+        T.Begin(4); // Cancelling leaves the last fully seated attachment in place.
+        assert(T.Suppressed && !T.AttachmentLeft);
+        T.ToggleSuppressor();
+        T.Move(.5f,0,0,0,false); T.Move(.65f,0,0,0,false);
+        assert(!T.Suppressed && !T.AttachmentLeft && T.Fire());
+        T.Begin(6);assert(T.Fire());
+        T.Equip(Gun,1,false);assert(T.Rounds==T.Capacity()-1);
+        T.Reload(); T.Equip((Gun+1)%3,1,false);
+        assert(!T.ReloadLeft && T.Rounds==T.Capacity());
+        T.Begin(3); T.ToggleSuppressor(); assert(!T.AttachmentLeft);
+        T.Begin(0); T.Exploring=true; T.ToggleSuppressor(); assert(!T.AttachmentLeft);
+    }
+}
+
 int main()
 {
+    TestZoom();
+    TestHandling();
     FHFTraining T;
     for(int Stage : {0,1,2,4,5})
     {
@@ -66,5 +137,5 @@ int main()
     assert(T.Rounds==6 && T.Zoom()>5 && T.Fire());
     T.Hit(2);assert(T.Hits==1 && T.Target(2).Alive && !T.Status);
     T.Begin(4);assert(T.Drop(100)>T.Drop(40) && T.Drift(100)>0);
-    std::puts("OK: six tests, doors, obstacle order, bot defeat, equipment, trajectory.");
+    std::puts("OK: six stages, doors, obstacles, bots, zoom, reload, suppressor and trajectory.");
 }

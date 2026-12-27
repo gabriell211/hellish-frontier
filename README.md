@@ -5,7 +5,7 @@
 **Circuito de treinamento para um jogador · versão 0.3.0**
 Complete seis provas para receber a confirmação do instrutor. A oficina é livre e pode ser usada a qualquer momento. A seleção de setores permite avançar, voltar e refazer uma prova sem perder as medalhas.
 
-[Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Chuva e impactos](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô de treino](Docs/Bot.png) · [Arsenal](Docs/Arsenal.png)
+[Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Chuva e impactos](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô de treino](Docs/Bot.png) · [Arsenal](Docs/Arsenal.png)
 
 As imagens e os vídeos são capturas do renderizador WebGL. Os vídeos usam passos de tempo fixos e não medem a taxa de quadros do dispositivo.
 
@@ -33,7 +33,8 @@ O relógio inicia com a primeira ação de movimento ou disparo. Uma prova concl
 | Shift, Espaço, Ctrl | Correr, saltar e deslizar |
 | E | Abrir ou fechar a porta, escalar na pista |
 | Botões esquerdo e direito | Disparar e mirar |
-| R | Recarregar |
+| Roda do mouse com o botão direito pressionado | Aumentar ou diminuir o zoom nos rifles |
+| R | Trocar o carregador depois de disparar |
 | G, V, B | Alternar arma, óptica e silenciador |
 | F | Reiniciar a prova selecionada |
 | Enter | Avançar depois da vitória |
@@ -42,6 +43,16 @@ O relógio inicia com a primeira ação de movimento ou disparo. Uma prova concl
 | L | Alternar luz e clima até o ciclo automático |
 | Tab | Guia de comandos na web ou painel de etapas e recordes na Unreal |
 | Esc | Pausar a prévia web |
+
+A roda altera o zoom em passos de 0,5×. Use **V** para alternar a óptica. Cada combinação de arma e óptica mantém o último ajuste durante a sessão. No celular, toque em **Mira** e depois em **−** ou **+**.
+
+| Arma | Padrão | Avançada |
+| --- | --- | --- |
+| HF-07 | 1,5× a 4× | 2× a 6× |
+| HF-09 | 1,45× fixo | 4,5× fixo |
+| HF-12 | 2× a 6× | 3× a 10× |
+
+Durante a partida, **R** faz a mão de apoio retirar o carregador e encaixar outro em 1,45 s. **B** monta ou remove o silenciador em 1,15 s, com duas giradas do pulso. O efeito sobre o disparo muda ao fim do movimento. Pausar interrompe o som e a animação até a retomada.
 
 No celular, deslize a faixa de setores para ver todas as opções. Use o controle da esquerda para andar e arraste o cenário para mirar. O botão de interação muda perto das portas e dos obstáculos.
 
@@ -64,7 +75,7 @@ O projeto C++ para Windows inclui as malhas, os materiais de origem, os efeitos 
 3. Na primeira abertura, acompanhe o log de importação até `Serra assets ready` e aguarde a compilação dos shaders. O módulo SerraEditor lê `Field/scene.json`, `Field/Campus/areas.json` e `Field/Armory/arms.json` e gera os arquivos nativos em `Content/Serra/V03`.
 4. Clique em **Play**. O mapa inicial Entry é vazio. O modo de jogo coloca os edifícios, a vegetação, os obstáculos, as luzes e os alvos ao iniciar a partida.
 
-O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.3 gera os arquivos em uma pasta própria na primeira execução e preserva os arquivos da versão anterior. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
+Os modelos articulados usam os pacotes `SM_Body07/09/12`, `SM_Mag07/09/12`, `SM_Grip`, `SM_Support` e `SM_Silencer_Threaded`. O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.3 gera os arquivos em uma pasta própria na primeira execução e preserva os arquivos da versão anterior. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
 
 **Estado da versão 0.3** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
 
@@ -87,7 +98,7 @@ O navegador usa Three.js e a simulação C++ de `HFTraining.h` compilada em WebA
 - `Art/` contém os geradores da arquitetura, do veículo, da arma, da vegetação e dos objetos do treino. A geometria original foi construída em metros com o Blender.
 - `Field/Meshes/`, `Field/Campus/` e `Field/Armory/` usam triângulos comprimidos com zlib. Cada vértice guarda oito números de 32 bits em little-endian, correspondentes a posição, normal e coordenadas UV. Os arquivos terminados em `_AO.hfm` guardam três bytes por vértice para oclusão e desgaste.
 - `Field/Textures/` contém 16 conjuntos PBR. O sufixo `_D` indica a cor sRGB com rugosidade no canal alfa. O sufixo `_N` indica a normal em espaço tangente. `Cal.png` e `Mantiqueira.png` são imagens originais geradas com IA para o acabamento das paredes e a paisagem distante. As demais superfícies são procedurais.
-- `Content/AudioPCM/` contém efeitos sintetizados de disparo, acerto e recarga, além de um trovão e dez falas de um instrutor fictício em português brasileiro. A voz, o trovão e os efeitos de passos e deslize foram gerados com Sound. Os três disparos do jogador são sintetizados por `Art/weapon_sfx.py`. As falas receberam cortes, equalização e um toque curto de rádio.
+- `Content/AudioPCM/` contém os efeitos de disparo e acerto, três recargas e dois movimentos do silenciador, além de um trovão e dez falas de um instrutor fictício em português brasileiro. O Sound gerou a voz, o trovão, os passos, o deslize e os sons de manuseio. Os sons de tecido e das peças foram editados e alinhados às animações de recarga e do silenciador. Os três disparos do jogador são sintetizados por `Art/weapon_sfx.py`. As falas receberam cortes, equalização e um toque curto de rádio.
 - As dependências da prévia incluem Three.js (MIT) e as famílias Barlow Condensed e IBM Plex Mono (OFL 1.1) via Fontsource.
 
 As malhas, as texturas e o WebAssembly já vêm prontos. Para reconstruir a arte, use Blender 4.3.2 e Python com NumPy, SciPy, Pillow e embreex. Na raiz, execute na ordem abaixo.
@@ -138,12 +149,16 @@ node Tests/play.cjs
 node Tests/campaign.cjs
 node Tests/menu.cjs
 node Tests/audio.cjs
+node Tests/handling.cjs
+node Tests/controls.cjs
 node Tests/weather.cjs
 node Tests/walk.cjs
 node Tests/horizon.cjs
 ```
 
 `Tests/campaign.cjs` percorre as seis provas e a oficina com a simulação e o traçado de raios reais. `Tests/menu.cjs` verifica o menu, as variações de clima, o equipamento, a passagem da pista pelo teclado e os resultados depois de recarregar. `Tests/audio.cjs` observa quais amostras são de fato tocadas pelo Web Audio. Para gerar as sete miniaturas com o próprio renderizador, execute `node Tests/previews.cjs`.
+
+`Tests/handling.cjs` testa a roda do mouse, o carregador, o silenciador e os efeitos de áudio com WebGL. `Tests/controls.cjs` isola os comandos da renderização e verifica interrupções, retomada do áudio e a disposição dos controles de toque nas telas pequenas.
 
 O teste de jogo controla o mouse e o teclado para verificar recarga, mira, contagem de acertos, reinício, pausa e controles de clima. O teste de chuva executa o código de trajetória no WebGL e compara cada ponto antes e depois do primeiro impacto, em áreas abertas e cobertas. O percurso da vila captura 26 imagens de 25 vistas, incluindo as variações de clima e de iluminação, em `captures/` para inspecionar os materiais a cada revisão. As variáveis `CHROME_PATH`, `HF_SCREENSHOTS` e `HF_WIDTH` permitem escolher o navegador, a pasta e a largura das capturas.
 

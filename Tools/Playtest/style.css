@@ -135,6 +135,7 @@ dialog header button{font-size:27px;color:var(--gold)}
 #feedback{top:51%;font-size:17px;color:var(--gold)}
 #hurt,#scopeglass{position:absolute;inset:0;pointer-events:none}
 #hurt{background:radial-gradient(ellipse at center,transparent 42%,#c22819b3 100%);opacity:0}
+#scopeglass.focused{background:radial-gradient(circle at center,transparent 29vmin,#060b112e 41vmin,#060b1199 70vmin)}
 #scopeglass.zoom{background:radial-gradient(circle at center,transparent 32vmin,#080d1473 40vmin,#05090ced 51vmin)}
 #scopeglass.zoom:after,#scopeglass.zoom:before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#111a;box-shadow:0 0 1px #fffb;width:54vmin;height:1px}
 #scopeglass.zoom:after{width:1px;height:54vmin}
@@ -168,7 +169,7 @@ dialog header button{font-size:27px;color:var(--gold)}
              font:11px/1.45 Mono;padding:5px 8px}
  #ammo{top:calc(var(--top) + 51px)}
  #gear{font-size:10px}
- #controls{top:calc(var(--top) + 102px)}
+ #controls{top:calc(var(--top) + 116px)}
  #actions,#hud #joy{bottom:var(--bottom)}
  #hud #interact{bottom:calc(var(--bottom) + 84px)}
  #feedback{font-size:13px;margin-top:21px}
@@ -228,3 +229,16 @@ body.loading{background:#081015 url("/Field/Textures/Preview0.png") center/cover
 .loading canvas{visibility:hidden}
 .loading .shade{backdrop-filter:blur(5px)}
 #sectorInfo.warning{border-bottom:2px solid #ff5a35;color:#ffcb7a}
+#hud:is([data-action="attach"],[data-action="detach"],[data-action="reload"]) #cross{display:none}
+#handling{font:14px Head;letter-spacing:.06em;color:var(--gold);margin-bottom:3px}
+#handling:empty{display:none}
+#hud #controls :is(#closer,#farther){font-size:23px;color:var(--gold)}
+@media(max-width:760px),(pointer:coarse){
+  #handling{font-size:11px}
+  #controls:has(#closer:not([hidden])){gap:2px}
+  #hud #controls:has(#closer:not([hidden])) button{width:31px;height:31px}
+}
+@media(max-width:340px){
+  #gear{font-size:9px;letter-spacing:0}
+  #ammo{padding-inline:6px}
+}

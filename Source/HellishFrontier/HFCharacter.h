@@ -39,6 +39,12 @@ private:
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> Carbine;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Magazine;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Support;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Grip;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> Suppressor;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UPointLightComponent> Flash;
@@ -46,9 +52,11 @@ private:
     TObjectPtr<UHFCareer> Career;
     TWeakObjectPtr<UAudioComponent> Instructor;
     TWeakObjectPtr<UAudioComponent> SlideSound;
+    TWeakObjectPtr<UAudioComponent> HandlingSound;
 
     FHFTraining Session;
     float AimAlpha = 0.f;
+    float CurrentZoom = 2.f;
     float StepProgress = .5f;
     bool bRightFoot = false;
     bool bStepping = false;
@@ -84,10 +92,16 @@ private:
     void EndSprint() { bWantsSprint=false; }
     void StartAim() { bWantsAim=!bHelp && Session.Stage!=3; }
     void EndAim() { bWantsAim=false; }
+    void ZoomIn() { ChangeZoom(1); }
+    void ZoomOut() { ChangeZoom(-1); }
+    void ChangeZoom(int32 Delta);
     void StartFire();
     void EndFire() { bTrigger=false; }
     void FireShot();
     void BeginReload();
+    void StopHandlingSound();
+    void AnimateMagazine(float Progress, const FRotator& BodyRotation);
+    void AnimateSuppressor(float Progress);
     void AnimateWeapon(float DeltaSeconds);
     void ToggleRain();
     void NextLight();

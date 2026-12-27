@@ -64,12 +64,12 @@ void AHFHUD::DrawHUD()
         TEXT("Acerte as quatro placas em movimento."),
         TEXT("Abra as duas portas com E e procure as quatro placas."),
         TEXT("Pule a barreira, escale o muro e deslize até a chegada."),
-        TEXT("Use V para ampliar a mira. Compense o vento e a queda."),
+        TEXT("Use V e a roda do mouse ao mirar. Compense o vento e a queda."),
         TEXT("Sobreviva a três ondas. Mantenha-se em movimento."),
         TEXT("Experimente armas e acessórios. As placas ficam disponíveis.")
     };
     static const TCHAR* Medals[]={TEXT("—"),TEXT("BRONZE"),TEXT("PRATA"),TEXT("OURO")};
-    static const TCHAR* Weapons[]={TEXT("CARABINA"),TEXT("SMG"),TEXT("PRECISÃO")};
+    static const TCHAR* Weapons[]={TEXT("HF-07"),TEXT("HF-09"),TEXT("HF-12")};
     const FLinearColor Warning(1.f,.19f,.085f);
     if (Soldier->ShowingHelp())
     {
@@ -95,10 +95,11 @@ void AHFHUD::DrawHUD()
             }
         }
         Box(X-345,Y+78,690,1,Faint);
-        Label(TEXT("WASD  mover      Shift  correr      Espaço  pular      Ctrl  deslizar"),X-345,Y+99,16,Paper);
-        Label(TEXT("Mouse  atirar e mirar      R  recarregar      E  abrir e escalar"),X-345,Y+130,16,Paper);
-        Label(TEXT("G  arma      V  mira      B  silenciador      H  explorar a vila"),X-345,Y+161,16,Paper);
-        Label(TEXT("C  chuva      L  clima e horário      F  reiniciar      Enter  avançar"),X-345,Y+192,16,Paper);
+        Label(TEXT("WASD  mover      Shift  correr      Espaço  pular      Ctrl  deslizar"),X-345,Y+94,16,Paper);
+        Label(TEXT("Mouse  atirar e mirar      R  recarregar      E  abrir e escalar"),X-345,Y+121,16,Paper);
+        Label(TEXT("Roda do mouse ao mirar  ajustar zoom da HF-07 e da HF-12"),X-345,Y+148,16,Paper);
+        Label(TEXT("G  arma      V  mira      B  silenciador      H  explorar a vila"),X-345,Y+175,16,Paper);
+        Label(TEXT("C  chuva      L  clima e horário      F  reiniciar      Enter  avançar"),X-345,Y+202,16,Paper);
         Label(Soldier->CanSave() ? TEXT("Medalhas e recordes ficam salvos neste dispositivo.") :
             TEXT("Falha ao salvar. O progresso atual só está disponível nesta sessão."),
             X-345,Y+238,15,Soldier->CanSave()?Amber:Warning);
@@ -174,7 +175,7 @@ void AHFHUD::DrawHUD()
     if (bBots)
     {
         if (Game.Threat()>=0)
-            Strip(TEXT("Na mira do robô! Desvie ou deslize."),Y+80);
+            Strip(TEXT("Na mira do robô! Desvie ou deslize."),Y+102);
         Box(34,99,274,46,Panel);
         Label(FString::Printf(TEXT("ONDA %d / 3"),Game.Wave),52,105,15,Amber);
         Label(FString::Printf(TEXT("VIDA  %d"),Game.Health),290,105,15,Paper,1.f);
@@ -184,7 +185,8 @@ void AHFHUD::DrawHUD()
     if (!Game.Running || bWorkshop)
     {
         Box(X-383,Height-116,766,84,Panel);
-        Label(Mission[Game.Stage],X,Height-101,18,Amber,.5f);
+        Label(Game.Stage==4 && Game.Weapon==1 ? TEXT("Troque de arma com G para ajustar o zoom.") :
+            Mission[Game.Stage],X,Height-101,18,Amber,.5f);
         Label(TEXT("1–7  etapas     G  arma     V  mira     B  silenciador     H  explorar     TAB  controles"),
             X,Height-67,15,Paper,.5f);
     }
@@ -225,16 +227,21 @@ void AHFHUD::DrawHUD()
         }
         Label(Game.Optic ? TEXT("Mira avançada") : TEXT("[V]  Mira avançada"),36,246,15,Amber);
     }
-    if (Game.ReloadLeft>0.f)
+    if (Game.ReloadLeft>0.f || Game.AttachmentLeft>0.f)
     {
-        Label(TEXT("RECARREGANDO"),X,Y+62,14,Paper,.5f);
+        const bool bThreading=Game.AttachmentLeft>0.f;
+        const float Remaining=bThreading ? Game.AttachmentLeft/FHFTraining::AttachmentDuration :
+            Game.ReloadLeft/FHFTraining::ReloadDuration;
+        Label(bThreading ? (Game.Suppressed ? TEXT("REMOVENDO SILENCIADOR") : TEXT("INSTALANDO SILENCIADOR")) :
+            TEXT("RECARREGANDO"),X,Y+62,14,Paper,.5f);
         Box(X-60,Y+85,120,3,Shadow);
-        Box(X-60,Y+85,120*(1.f-Game.ReloadLeft/1.45f),3,Amber);
+        Box(X-60,Y+85,120*(1.f-Remaining),3,Amber);
+        return;
     }
-    else if (!Game.Rounds) Label(TEXT("[R]  RECARREGAR"),X,Y+62,16,Amber,.5f);
+    if (!Game.Rounds) Label(TEXT("[R]  RECARREGAR"),X,Y+62,16,Amber,.5f);
 
     const float Gap=4.f+Game.Recoil*6.f;
-    if (Zoom<.92f && !Game.ReloadLeft)
+    if (Zoom<.92f)
     {
         const float Arm=7.f*(1.f-Zoom);
         for (int32 Sign : {-1,1})

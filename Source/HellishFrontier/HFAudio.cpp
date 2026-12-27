@@ -51,7 +51,9 @@ namespace HFAudio
         const TArray<uint8>& Clip(ECue Cue)
         {
             static const TArray<uint8> Library[] = {
-                ReadClip(TEXT("Shot.wav")), ReadClip(TEXT("Hit.wav")), ReadClip(TEXT("Reload.wav")),
+                ReadClip(TEXT("Shot.wav")), ReadClip(TEXT("Hit.wav")),
+                ReadClip(TEXT("Reload07.wav")), ReadClip(TEXT("Reload09.wav")), ReadClip(TEXT("Reload12.wav")),
+                ReadClip(TEXT("ThreadOn.wav")), ReadClip(TEXT("ThreadOff.wav")),
                 ReadClip(TEXT("Thunder.wav")), ReadClip(TEXT("Clear.wav")), ReadClip(TEXT("Final.wav")),
                 ReadClip(TEXT("Retry.wav")), ReadClip(TEXT("Brief0.wav")), ReadClip(TEXT("Brief1.wav")),
                 ReadClip(TEXT("Brief2.wav")), ReadClip(TEXT("Brief3.wav")), ReadClip(TEXT("Brief4.wav")),

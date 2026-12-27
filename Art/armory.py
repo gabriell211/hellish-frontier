@@ -3,6 +3,9 @@
 blender -b --python-exit-code 1 -P Art/armory.py
 python Art/armory.py --shade
 
+Pass -- --reload-parts to Blender and --reload-parts to the shading step
+to rebuild only first-person articulated pieces in an existing asset pack.
+
 Materials, coordinate system and eight-float corner layout match Art/bake.py.
 Ambient occlusion is packed as uncompressed RGB8, like Art/occlusion.py.
 """
@@ -19,6 +22,11 @@ sys.path.insert(0, str(here))
 field = here.parent / 'Field'
 out = field / 'Armory'
 palette = json.loads((field / 'scene.json').read_text())['materials']
+reload_only = '--reload-parts' in sys.argv
+
+
+def moving_piece(name):
+    return name.startswith(('Body', 'Mag')) or name in ('Support', 'Grip', 'Silencer')
 
 
 def export_mesh(name, create):
@@ -72,7 +80,7 @@ def export_mesh(name, create):
 
 def build():
     import bpy
-    import novo_armas, novo_drone, novo_oficina
+    import novo_armas, novo_drone, novo_oficina, novo_reload
     out.mkdir(exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for key, values in palette.items():
@@ -82,7 +90,11 @@ def build():
     models = {'SMG':novo_armas.smg, 'Marksman':novo_armas.marksman,
               'Silencer':novo_armas.silencer, 'Bot':novo_drone.build,
               'Workshop':novo_oficina.build}
-    manifest = {k:export_mesh(k,fn) for k,fn in models.items()}
+    models.update(novo_reload.models())
+    manifest = json.loads((out/'arms.json').read_text())['meshes'] if reload_only else {}
+    for name,create in models.items():
+        if not reload_only or moving_piece(name):
+            manifest[name] = export_mesh(name,create)
     (out/'arms.json').write_text(json.dumps({'meshes':manifest},indent=2)+'\n')
 
 
@@ -92,6 +104,8 @@ def shade():
     from occlusion import visibility
     from patina import edge_wear
     for name,spec in json.loads((out/'arms.json').read_text())['meshes'].items():
+        if reload_only and not moving_piece(name):
+            continue
         raw = zlib.decompress((out/(name+'.hfm')).read_bytes())
         assert len(raw)==spec['bytes']
         mesh = np.frombuffer(raw, '<f4').reshape(-1,8)
@@ -99,13 +113,15 @@ def shade():
         scene = rtcore_scene.EmbreeScene()
         topology = TriangleMesh(scene,soup)
         # Test rays through the open optics and the full three-lane fire line.
-        if name in ('SMG','Marksman'):
+        if name in ('SMG','Marksman','Body07','Body09','Body12'):
             # Ring samples at the optical window, plus the exact sight axis.
-            radius = .064 if name=='Marksman' else .065
+            radius = .064 if name in ('Marksman','Body12') else .065
             starts = np.zeros((17,3),np.float32)
             rays = np.array([(0,1,0)]+[(radius*np.cos(a),1,radius*np.sin(a))
                                       for a in np.arange(16)*np.pi/8],np.float32)
             assert np.all(scene.run(starts,rays,query='DISTANCE')>1), name
+        if name.startswith('Mag'):
+            assert np.max(abs(mesh[:,0]))<.028 and mesh[:,2].max() < -.130
         if name=='Workshop':
             assert np.all(np.max(abs(mesh[:,:3]),axis=0)<[5,6,4.5])
             pairs = [((x,y,1.64),(t+u,4.85,1.6+v)) for x in (-2.5,0,2.5)

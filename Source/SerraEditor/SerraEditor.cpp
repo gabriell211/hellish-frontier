@@ -286,10 +286,11 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
                      const TMap<FString,UMaterial*>& Mats)
 {
     bool bExists;
-    // Keep the original V03 dome intact on existing installations. Only its
-    // revised panorama projection needs a new package, still from Hills.hfm.
+    // Keep previous V03 packages intact. The panoramic dome and the silencer
+    // with rotation marks have changed since the initial import.
     const bool bHills=Name==TEXT("Hills");
-    const FString AssetName = bHills ? TEXT("SM_Hills_Panorama") : TEXT("SM_")+Name;
+    const FString AssetName = bHills ? TEXT("SM_Hills_Panorama") :
+        Name==TEXT("Silencer") ? TEXT("SM_Silencer_Threaded") : TEXT("SM_")+Name;
     UStaticMesh* Mesh = GetAsset<UStaticMesh>(AssetName,bExists);
     if (!Mesh || bExists) return Mesh != nullptr;
     const int32 Bytes = Spec->GetIntegerField(TEXT("bytes"));

@@ -15,11 +15,13 @@ struct FHFMark
 class FHFTraining
 {
 public:
+    static constexpr float ReloadDuration=1.45f;
+    static constexpr float AttachmentDuration=1.15f;
     int Stage=0, Weapon=0, Optic=0, Hits=0, Goal=6, Shots=0, Rounds=12;
     int Health=100, Wave=1, Prompt=0, Status=0;
     bool Suppressed=false, Exploring=false, Running=false;
     float X=0, Y=0, Z=0, Eye=1.64f, Seconds=0, ReloadLeft=0, HitLeft=0, Recoil=0;
-    float DamageLeft=0, Wind=0, Door[2]{}, Slide=0;
+    float DamageLeft=0, Wind=0, Door[2]{}, Slide=0, AttachmentLeft=0;
 
     int Threat() const
     {
@@ -32,7 +34,21 @@ public:
     float Zoom() const
     {
         if (Exploring) return 2.8f;
-        return Optic ? (Weapon==2 ? 7.f : 4.5f) : (Weapon==2 ? 3.9f : Weapon==1 ? 1.45f : 2.f);
+        if (Weapon==1) return Optic ? 4.5f : 1.45f;
+        return Weapon==2 ? Scopes.Marksman[Optic] : Scopes.Carbine[Optic];
+    }
+    void AdjustZoom(int Delta)
+    {
+        if (Status || Exploring || Stage==3 || Weapon==1 || ReloadLeft || AttachmentLeft) return;
+        const float Value=Zoom()+.5f*float(Delta);
+        if (Weapon==2) Scopes.Marksman[Optic]=Optic ? Clamp(Value,3,10) : Clamp(Value,2,6);
+        else Scopes.Carbine[Optic]=Optic ? Clamp(Value,2,6) : Clamp(Value,1.5f,4);
+    }
+    void ToggleSuppressor()
+    {
+        if (Status || Exploring || Stage==3 || ReloadLeft || AttachmentLeft) return;
+        AttachmentLeft=AttachmentDuration;
+        Pending=false;
     }
     float Drop(float Meters) const
     {
@@ -65,7 +81,9 @@ public:
     {
         const int Gun=Weapon, Sight=Optic;
         const bool Quiet=Suppressed;
+        const auto Settings=Scopes;
         *this=FHFTraining{};
+        Scopes=Settings;
         Stage=Index>=0 && Index<=6 ? Index : 0;
         Goal=Stage==5 ? 8 : Stage==3 ? 4 : Stage==6 ? 3 : Count();
         Equip(Gun,Sight,Quiet);
@@ -74,7 +92,8 @@ public:
     }
     void Equip(int Gun, int Sight, bool Quiet)
     {
-        if (Gun!=Weapon || Stage==6)
+        if (AttachmentLeft) return;
+        if (Gun!=Weapon)
         {
             Weapon=Gun>=0 && Gun<3 ? Gun : 0;
             Rounds=Capacity();
@@ -85,13 +104,13 @@ public:
     }
     void Reload()
     {
-        if (!Status && !Exploring && Stage!=3 && Rounds<Capacity() && !ReloadLeft)
-            ReloadLeft=1.45f;
+        if (!Status && !Exploring && Stage!=3 && Rounds<Capacity() && !ReloadLeft && !AttachmentLeft)
+            ReloadLeft=ReloadDuration;
     }
     bool Fire()
     {
         Pending=false;
-        if (Status || Exploring || Stage==3 || Rounds<=0 || ReloadLeft>0 || Cooldown>0) return false;
+        if (Status || Exploring || Stage==3 || Rounds<=0 || ReloadLeft>0 || AttachmentLeft>0 || Cooldown>0) return false;
         Pending=Running=true;
         ++Shots;
         --Rounds;
@@ -218,6 +237,12 @@ public:
     }
 
 private:
+    struct FScopeSettings
+    {
+        float Carbine[2]{2.f,4.5f};
+        float Marksman[2]{4.f,7.f};
+    };
+    FScopeSettings Scopes;
     struct FBlock { float X,Y,W,D; };
     int Down=0, Contacts=0, Armor[3]{};
     bool Pending=false,Open[2]{};
@@ -315,10 +340,16 @@ private:
         HitLeft=Clamp(HitLeft-D,0,1);
         Recoil*=1-14*D;
         DamageLeft=Clamp(DamageLeft-D,0,1);
+        if (AttachmentLeft>0)
+        {
+            AttachmentLeft-=D;
+            // Avoid carrying a sub-millisecond rounding residue for another frame.
+            if (AttachmentLeft<=.00001f) { AttachmentLeft=0; Suppressed=!Suppressed; }
+        }
         if (ReloadLeft>0)
         {
-            ReloadLeft=Clamp(ReloadLeft-D,0,2);
-            if (!ReloadLeft) Rounds=Capacity();
+            ReloadLeft-=D;
+            if (ReloadLeft<=.00001f) { ReloadLeft=0; Rounds=Capacity(); }
         }
         if (Stage==5 && Running)
         {

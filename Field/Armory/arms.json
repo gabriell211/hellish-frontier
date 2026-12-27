@@ -119,7 +119,7 @@
       ]
     },
     "Silencer": {
-      "bytes": 416640,
+      "bytes": 467328,
       "sections": [
         {
           "material": "Car_Barrel",
@@ -127,7 +127,7 @@
         },
         {
           "material": "Car_Brass",
-          "vertices": 756
+          "vertices": 2340
         },
         {
           "material": "Car_Carbon",
@@ -302,6 +302,322 @@
         {
           "material": "Reparo",
           "vertices": 11988
+        }
+      ]
+    },
+    "Support": {
+      "bytes": 1734144,
+      "sections": [
+        {
+          "material": "Car_Glove",
+          "vertices": 27192
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 8820
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 18180
+        }
+      ]
+    },
+    "Grip": {
+      "bytes": 1389888,
+      "sections": [
+        {
+          "material": "Car_Carbon",
+          "vertices": 1344
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 24438
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 6096
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 11556
+        }
+      ]
+    },
+    "Body07": {
+      "bytes": 5920704,
+      "sections": [
+        {
+          "material": "Car_Amber",
+          "vertices": 3168
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 30444
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 1920
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 23664
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 22848
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 3168
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 25194
+        },
+        {
+          "material": "Car_Optic",
+          "vertices": 5280
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 1728
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 6096
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 46800
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 12432
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1728
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
+        }
+      ]
+    },
+    "Mag07": {
+      "bytes": 299520,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 2556
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 2568
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 480
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 864
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 1188
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1152
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
+        }
+      ]
+    },
+    "Body09": {
+      "bytes": 2751936,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 132
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 8052
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 8688
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 792
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 3216
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 25194
+        },
+        {
+          "material": "Car_Optic",
+          "vertices": 264
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 6096
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 13824
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 12432
+        },
+        {
+          "material": "Car_White",
+          "vertices": 576
+        },
+        {
+          "material": "Cinta",
+          "vertices": 1656
+        },
+        {
+          "material": "Luz",
+          "vertices": 660
+        },
+        {
+          "material": "Rebite",
+          "vertices": 4416
+        }
+      ]
+    },
+    "Mag09": {
+      "bytes": 343680,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 2688
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 3492
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 480
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 864
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 1188
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1476
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
+        }
+      ]
+    },
+    "Body12": {
+      "bytes": 4794816,
+      "sections": [
+        {
+          "material": "Car_Amber",
+          "vertices": 1728
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 30888
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 8256
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 16656
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 2868
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 1728
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 25194
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 6096
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 21552
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 12432
+        },
+        {
+          "material": "Car_White",
+          "vertices": 2700
+        },
+        {
+          "material": "Ocre",
+          "vertices": 540
+        },
+        {
+          "material": "Rebite",
+          "vertices": 19200
+        }
+      ]
+    },
+    "Mag12": {
+      "bytes": 306432,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 2556
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 864
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 2568
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 480
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 1188
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1368
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
         }
       ]
     }

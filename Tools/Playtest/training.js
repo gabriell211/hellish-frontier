@@ -6,7 +6,7 @@ export async function training(){
   const data=new Float32Array(core.memory.buffer,core.snapshot(),68);
   function read(){
     core.snapshot();
-    const state={marks:[]};
+    const state={marks:[],attach:core.attachmentLeft()};
     fields.forEach((name,i)=>state[name]=data[i]);
     for(let i=0;i<state.count;i++){
       const p=32+6*i;

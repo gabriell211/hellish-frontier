@@ -7,7 +7,7 @@ namespace HFAudio
 {
     enum class ECue
     {
-        Shot, Hit, Reload, Thunder, Clear, Final, Retry,
+        Shot, Hit, Reload07, Reload09, Reload12, ThreadOn, ThreadOff, Thunder, Clear, Final, Retry,
         Brief0, Brief1, Brief2, Brief3, Brief4, Brief5, Brief6,
         Shot07, Shot09, Shot12, StepStone1, StepStone2, StepWet1, StepWet2,
         StepWood1, StepWood2, StepDirt1, StepDirt2, Slide, Count

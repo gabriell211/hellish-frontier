@@ -1,4 +1,5 @@
 import * as T from '/node_modules/three/build/three.module.js';
+import {createRig} from './handling.js';
 import {makeWeather} from './weather.js';
 import {wetRoad,coatedGlass,haze as scatter} from './optics.js';
 const radians=T.MathUtils.degToRad;
@@ -67,13 +68,14 @@ export async function view(canvas, progress) {
   const names=[...new Set(Object.values(board.materials).map(x=>x.surface).filter(Boolean))];
   const folders={};
   for (const [folder,file] of [['Campus','areas'],['Armory','arms']]){
-    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json',{cache:'no-cache'})).json();
+    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?rig=1',{cache:'no-cache'})).json();
     for(const [n,spec] of Object.entries(manifest.meshes)){
       board.meshes[n]=spec;
       folders[n]=folder;
     }
   }
-  const meshNames=Object.keys(board.meshes);
+  // Skip the combined display meshes when rendering the articulated version.
+  const meshNames=Object.keys(board.meshes).filter(n=>!['Carbine','SMG','Marksman'].includes(n));
   const total=2*names.length+meshNames.length;
   let done=0;
   await Promise.all([
@@ -87,11 +89,11 @@ export async function view(canvas, progress) {
       progress(++done/total);
     })),
     ...meshNames.map(async n=>{
-      const ab=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'.hfm?art='+(n==='Hills'?3:2));
+      const ab=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'.hfm?art='+(['Hills','Silencer'].includes(n)?3:2));
       const raw=await new Response(ab.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
       if(raw.byteLength!==board.meshes[n].bytes)throw Error('Malha incompleta: '+n);
       if(!['Hills','Plate'].includes(n)){
-        const shade=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'_AO.hfm?art=2');
+        const shade=await fetch('/Field/'+(folders[n]||'Meshes')+'/'+n+'_AO.hfm?art='+(n==='Silencer'?3:2));
         vertex[n]=new Uint8Array(await shade.arrayBuffer());
       }
       meshes[n]=new T.InterleavedBuffer(new Float32Array(raw),8);
@@ -266,16 +268,11 @@ export async function view(canvas, progress) {
     stage.add(prop);
     return prop;
   });
-  const weapon=new T.Group(), rifles=['Carbine','SMG','Marksman'].map(model);
-  const silencer=model('Silencer');
-  for(const part of [...rifles,silencer]){
-    part.castShadow=part.receiveShadow=false;
-    part.rotation.x=-Math.PI/2;
-    weapon.add(part);
-  }
+  const rig=createRig(model),weapon=rig.weapon;
   const flash=new T.PointLight(0xff9b32,0,3);
   weapon.add(flash);
-  camera.add(weapon);
+  const viewModel=new T.Group();
+  viewModel.add(weapon);camera.add(viewModel);
   const covers={};
   await Promise.all([...new Set(areas)].map(async area=>{
     const map=await loader.loadAsync('/Field/Textures/'+(area==='Village'?'Abrigo':'Cover'+area)+'.png');
@@ -423,10 +420,10 @@ export async function view(canvas, progress) {
   }
   function equip(index,suppressed){
     gun=index;quiet=!!suppressed;
-    rifles.forEach((m,i)=>m.visible=i===gun);
+    rig.equip(gun);
     const barrel=[.700,.570,.910][gun];
-    silencer.visible=quiet;silencer.position.set(0,-.097,-barrel);
-    flash.position.set(0,-.097,-barrel);
+
+    flash.position.set(0,-.097,-barrel-(quiet?.17:0));
     state=null;
   }
   function sync(p){
@@ -503,19 +500,23 @@ export async function view(canvas, progress) {
   function frame(p,seconds=0){
     if(p.marks)sync(p);
     const change=updateSky(seconds);
-    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,canvas.width,canvas.height].join('|');
+    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,canvas.width,canvas.height].join('|');
     if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!weather.rain.value)return;
     state=key;
-    const {x,y,z,yaw,pitch,aim,recoil,bob,step,reload}=p;
-    const hip=1-aim, lower=Math.sin(Math.PI*reload/1.45);
+    const {x,y,z,yaw,pitch,aim,recoil}=p;
     camera.position.set(x,(p.eye??1.64)+z,-y);
     objects.Hills.position.set(x,y,camera.position.y);
     camera.rotation.set(pitch,-yaw,0,'YXZ');
-    camera.fov=2*180/Math.PI*Math.atan(Math.tan(radians((88+recoil*.65)*.5))/(1+aim*((p.zoom||2)-1))/Math.max(1.12,camera.aspect));
+    const magnification=1+aim*((p.zoom||2)-1);
+    const viewport=Math.max(1.12,camera.aspect);
+    camera.fov=2*180/Math.PI*Math.atan(Math.tan(radians((88+recoil*.65)*.5))/magnification/viewport);
+    // Keep the housing at a constant apparent size. The optical adjustment
+    // changes the field of view through the sight, not the distance to the eye.
+    const eyeRelief=(gun===0?2.62:3.02)*1.78*Math.min(1,camera.aspect)/viewport;
+    const modelScale=gun===1?1:(1+aim*(eyeRelief-1))/magnification;
+    viewModel.scale.set(modelScale,modelScale,1);
     camera.updateProjectionMatrix();
-    weapon.position.set(.14*hip+bob*Math.sin(step)*.0085-lower*.045,
-      -.069*hip+bob*Math.cos(2*step)*.0045-lower*.09,-.02*hip+recoil*.022);
-    weapon.rotation.set(radians(recoil*(.65+hip*1.4)-lower*14),radians(6)*hip,radians(32)*lower+radians(21)*(p.slide||0),'YXZ');
+    rig.animate({...p,quiet},camera.aspect);
     flash.intensity=recoil>.62?(quiet?.8:7):0;
     camera.updateMatrixWorld(true);
     coating(p,sunny);

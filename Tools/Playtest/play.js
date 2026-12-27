@@ -9,6 +9,8 @@ const pad=n=>String(n).padStart(2,'0');
 const canvas=$('field'), intro=$('intro'), hud=$('hud'), start=$('start');
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 const clips={}, keys=new Set();
+const reloadClips=['Reload07','Reload09','Reload12'];
+let handlingSound;
 let audio,muted=false,ambience,voice,active=false,paused=false,raf=0;
 const gait=footsteps(sound);
 let speakingUntil=0,volume=-1,wet=false;
@@ -26,12 +28,12 @@ async function unlock(){
   if(audio){await audio.resume();return}
   audio=new AudioContext();
   ambience=createRainSound(audio);
-  await Promise.all([...gunshots,...movementClips,'Shot','Hit','Reload','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
+  await Promise.all([...gunshots,...movementClips,...reloadClips,'ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
     const response=await fetch('/Content/AudioPCM/'+n+'.wav');
     clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
 }
-function sound(name,gain=.45,rate=1,pan=0,muffled=false){
+function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0){
   if(!audio||muted||!clips[name])return;
   const src=audio.createBufferSource();
   const vol=audio.createGain();vol.gain.value=gain;
@@ -46,13 +48,18 @@ function sound(name,gain=.45,rate=1,pan=0,muffled=false){
     const stereo=audio.createStereoPanner();stereo.pan.value=pan;
     output.connect(stereo);output=stereo;
   }
-  output.connect(vol);vol.connect(audio.destination);src.start();return src;
+  output.connect(vol);vol.connect(audio.destination);src.start(0,offset);return src;
 }
 function radio(name){
   if(voice)voice.stop();
   voice=sound(name,.84);
 }
+function stopHandling(){
+  handlingSound?.stop();
+  handlingSound=null;
+}
 function quiet(){
+  stopHandling();
   volume=0;
   ambience?.(0);
   if(voice)voice.stop();voice=null;
@@ -76,7 +83,8 @@ async function setup(){
   const book=career(storage);
   let selected=0,climate=0,raining=false,ended=false,fire=false,scope=false;
   let yaw=0,pitch=0,aim=0,step=0,bob=0,stickX=0,stickY=0,last=0;
-  let p,session=0;
+  let p,session=0,zoom=1,wheel=0,lastWheel=0,previewFrame=0;
+  const zoomLabel=()=>String(Math.round(p.zoom*100)/100).replace('.',',')+'×';
   const label=start.querySelector('span');
   const titles=[['HELLISH','FRONTIER'],['ALVOS','MÓVEIS'],['INCURSÃO','URBANA'],['PISTA DE','OBSTÁCULOS'],['TIRO DE','PRECISÃO'],['DEFESA','DA VILA'],['ARSENAL','LIVRE']];
   const say=(a,b)=>$('headline').innerHTML=a+'<br><span>'+b+'</span>';
@@ -100,16 +108,17 @@ async function setup(){
     const best=book.records[selected];
     $('best').textContent=best?'★ '+metals[best.medal].toUpperCase()+'   /   '+best.score+' PTS   /   '+timer(best.seconds):'';
     $('settings').hidden=selected!==6&&!paused;
+    for(const button of $('settings').children)button.disabled=paused&&busy();
     $('gun').textContent='G   '+guns[p.gun];
-    $('scope').textContent='V   '+(p.optic?'Óptica avançada':'Óptica padrão')+' • '+p.zoom+'×';
+    $('scope').textContent='V   '+(p.optic?'Óptica avançada':'Óptica padrão')+' • '+zoomLabel();
     $('suppress').textContent='B   Silenciador '+(p.quiet?'ligado':'desligado');
   }
   function clearInput(){
-    fire=scope=false;keys.clear();stickX=stickY=0;
+    fire=scope=false;wheel=0;keys.clear();stickX=stickY=0;
     $('joy').firstElementChild.style.transform='';
   }
   function render(dt=0){
-    world.frame({...p,yaw,pitch,aim,bob,step},dt);
+    world.frame({...p,yaw,pitch,aim,bob,step,zoom},dt);
     const mix=world.climateState();
     wet=mix.rain>.2;
     const level=active&&!muted?Math.round(10*mix.rain)*.087:0;
@@ -118,9 +127,9 @@ async function setup(){
     if(active&&mix.thunder)sound('Thunder',.96);
   }
   function reset(i,tour=false){
-    ++session;clearInput();gait.reset();
+    ++session;cancelAnimationFrame(previewFrame);stopHandling();clearInput();gait.reset();
     selected=i;core.begin(i,+tour);core.equip(...book.gear);
-    p=read();ended=paused=false;
+    p=read();zoom=p.zoom;ended=paused=false;
     yaw=0;pitch=0;bob=step=aim=0;
     hud.classList.toggle('tour',tour);hud.classList.toggle('track',i===3);
     $('bars').innerHTML='<i></i>'.repeat(p.goal);
@@ -154,6 +163,7 @@ async function setup(){
   }
   function launch(i=selected,tour=false,resume=false){
     if(start.disabled||active)return;
+    cancelAnimationFrame(previewFrame);
     active=true;intro.hidden=true;hud.hidden=false;
     if(!resume)begin(i,tour);else{paused=false;unlock().catch(console.warn)}
     world.resize();display();render();
@@ -184,11 +194,52 @@ async function setup(){
     }
     deck();world.resize();render();
   }
+  const busy=()=>!!(p.reload||p.attach);
+  const variable=()=>scope&&!p.tour&&p.stage!==3&&p.gun!==1&&!busy();
+  function adjustZoom(delta){
+    if(!active||!variable())return;
+    core.adjustZoom(delta);
+    p=read();display();
+  }
+  function syncHandlingSound(){
+    if(!busy()){stopHandling();return}
+    if(handlingSound||!active)return;
+    const clip=p.reload?reloadClips[p.gun]:p.quiet?'ThreadOff':'ThreadOn';
+    // Start on the matching frame, including when resuming after a pause.
+    if(!clips[clip])return;
+    const offset=Math.max(0,clips[clip].duration-(p.reload||p.attach));
+    handlingSound=sound(clip,p.reload?.62:.5,1,-.08,false,offset);
+  }
+  function handlePart(thread){
+    if(!active||busy()||p.tour||p.stage===3)return;
+    if(thread)core.toggleSuppressor();else core.mag();
+    p=read();
+    if(!busy())return;
+    fire=false;wheel=0;
+    syncHandlingSound();display();
+  }
+  // Menu selections are saved immediately. Preview the same animation
+  // without advancing a paused match or starting a round.
+  function previewThread(){
+    const begin=performance.now();
+    function draw(t){
+      const attach=Math.max(0,1.15-(t-begin)*.001);
+      world.frame({...p,attach,quiet:attach?+!p.quiet:p.quiet,yaw,pitch,aim:0,bob:0,step},0);
+      if(attach)previewFrame=requestAnimationFrame(draw);
+    }
+    draw(begin);
+  }
   function equipment(type){
+    if((active||paused)&&busy())return;
+    if(active&&type===2){handlePart(true);return}
     const gear=[p.gun,p.optic,p.quiet];
     gear[type]=(gear[type]+1)%(type===0?3:2);
-    book.equip(...gear);core.equip(...gear);p=read();
-    if(!active)deck();display();render();
+    book.equip(...gear);core.equip(...gear);p=read();zoom=p.zoom;wheel=0;
+    cancelAnimationFrame(previewFrame);
+    if(!active)deck();
+    display();
+    if(!active&&type===2&&!busy()&&!p.tour&&p.stage!==3)previewThread();
+    else render();
   }
   function action(){
     if(!active||!core.shoot())return;
@@ -199,9 +250,12 @@ async function setup(){
     p=read();display();
     if(p.status)stop(true);
   }
-  function reload(){core.mag();if(read().reload>p.reload)sound('Reload');fire=false;p=read()}
+  function reload(){handlePart(false)}
   function display(){
     const course=p.stage===3, bots=p.stage===5, arsenal=p.stage===6;
+    const status=p.attach?(p.quiet?'detach':'attach'):p.reload?'reload':'';
+    if(hud.dataset.action!==status)hud.dataset.action=status;
+    $('closer').hidden=$('farther').hidden=!variable();
     $('objective').textContent=bots?'ROBÔS':course?'PISTA':arsenal?'ACERTOS':'ALVOS';
     $('count').textContent=arsenal?pad(p.hits):pad(p.hits)+' / '+pad(p.goal);
     $('bars').hidden=arsenal;
@@ -211,10 +265,11 @@ async function setup(){
     $('metric').textContent=course?'PROGRESSO':'PRECISÃO';
     $('ammo').querySelector('strong').textContent=pad(p.rounds);
     $('reserve').textContent=pad(p.capacity);
-    $('gear').textContent=guns[p.gun].slice(0,5)+'  /  '+p.zoom+'×'+(p.quiet?'  /  SIL':'');
+    $('gear').textContent=guns[p.gun].slice(0,5)+'  /  '+zoomLabel()+(p.quiet?'  /  SIL':'');
     $('cross').classList.toggle('hit',p.hit>0);
     $('cross').classList.toggle('aim',aim>.7);
-    $('scopeglass').classList.toggle('zoom',aim>.88&&p.optic&&!p.tour);
+    $('scopeglass').classList.toggle('focused',aim>.88&&p.gun!==1&&!p.tour&&p.stage!==3);
+    $('scopeglass').classList.toggle('zoom',aim>.88&&p.optic&&!p.tour&&p.stage!==3);
     $('hurt').style.opacity=p.damage*2.5;
     $('mission').textContent=stages[p.stage][1];
     const facing=t=>Math.cos(Math.atan2(t.x-p.x,t.y-p.y)-yaw);
@@ -231,11 +286,12 @@ async function setup(){
     if(arsenal)tip=guns[p.gun]+'\nG  Arma     V  Óptica     B  Silenciador';
     $('sectorInfo').textContent=tip;
     $('radio').innerHTML=!p.tour&&performance.now()<speakingUntil?'<b>INSTRUTOR</b>'+lines[p.stage]:'';
-    $('feedback').textContent=p.reload?'RECARREGANDO':!p.rounds?'[R] RECARREGAR':tasks[p.prompt];
+    $('handling').textContent=p.reload?'RECARREGANDO':p.attach?(p.quiet?'RETIRANDO SILENCIADOR':'ENROSCANDO SILENCIADOR'):'';
+    $('feedback').textContent=busy()?'':!p.rounds?'[R] RECARREGAR':tasks[p.prompt];
     $('interact').textContent=bots?'DESLIZAR':['PULAR','ABRIR','FECHAR','PULAR','ESCALAR','DESLIZAR'][p.prompt];
   }
   function look(dx,dy){
-    const scale=.0022/(1+(p.zoom-1)*aim);
+    const scale=.0022/(1+(zoom-1)*aim);
     yaw+=dx*scale;pitch=limit(pitch-dy*scale,-1.49,1.49);
   }
   function tick(t){
@@ -251,9 +307,13 @@ async function setup(){
     const moving=Math.hypot(next.x-p.x,next.y-p.y)>.0001;
     gait.advance(p,next,sprint&&!scope,wet,scope);
     if(threat>=0&&core.threat()!==threat)sound('Shot',.21,.73);
+    if(p.attach&&!next.attach)book.equip(next.gun,next.optic,next.quiet);
     p=next;
+    syncHandlingSound();
     if(p.status){display();stop(true);return}
-    aim+=((scope&&!p.reload?1:0)-aim)*(1-Math.exp(-dt*18));
+    aim+=((scope&&!busy()?1:0)-aim)*(1-Math.exp(-dt*(busy()?36:18)));
+    zoom+=(p.zoom-zoom)*(1-Math.exp(-dt*22));
+    if(Math.abs(p.zoom-zoom)<.001)zoom=p.zoom;
     bob=moving&&!p.z&&!p.slide?1-aim:0;
     if(bob)step=gait.angle;
     display();render(dt);
@@ -314,10 +374,24 @@ async function setup(){
   document.addEventListener('mousemove',e=>{if(active&&!isTouch())look(e.movementX,e.movementY)});
   canvas.addEventListener('mousedown',e=>{
     if(!active||isTouch())return;
-    if(e.button===0){fire=true;action()}
+    if(e.button===0&&!busy()){fire=true;action()}
     if(e.button===2)scope=true;
   });
-  window.addEventListener('mouseup',e=>{if(!e.button)fire=false;if(e.button===2)scope=false});
+  window.addEventListener('mouseup',e=>{if(!e.button)fire=false;if(e.button===2){scope=false;wheel=0}});
+  document.addEventListener('wheel',e=>{
+    if(!active||!variable()||!e.deltaY||e.ctrlKey||e.metaKey)return;
+    e.preventDefault();
+    // One notch per mouse event, accumulate smaller trackpad deltas.
+    const first=!lastWheel||e.timeStamp-lastWheel>160;
+    if(first||wheel*e.deltaY<0)wheel=0;
+    lastWheel=e.timeStamp;
+    wheel+=e.deltaY;
+    if(first||e.deltaMode!==0||Math.abs(wheel)>=20){
+      adjustZoom(-Math.sign(wheel));wheel=0;
+    }
+  },{passive:false});
+  $('closer').onclick=()=>adjustZoom(1);
+  $('farther').onclick=()=>adjustZoom(-1);
   let finger=null;
   canvas.onpointerdown=e=>{
     if(e.pointerType!=='touch'||!active)return;
@@ -330,7 +404,7 @@ async function setup(){
   };
   canvas.onpointerup=canvas.onpointercancel=()=>finger=null;
   $('mag').onclick=reload;$('pause').onclick=()=>stop();
-  $('fire').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);fire=true;action()};
+  $('fire').onpointerdown=e=>{if(busy())return;e.currentTarget.setPointerCapture(e.pointerId);fire=true;action()};
   $('fire').onpointerup=$('fire').onpointercancel=()=>fire=false;
   $('zoom').onclick=()=>scope=!scope;
   const joy=$('joy');

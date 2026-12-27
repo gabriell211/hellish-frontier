@@ -149,7 +149,7 @@ class Part:
         return obj
 
 
-def build():
+def build(split=False):
     steel = finish("Steel", (.079,.095,.105), .78,.36)
     barrel = finish("Barrel", (.038,.045,.051),.74,.39)
     edge = finish("Edge", (.20,.20,.18), .83,.30)
@@ -179,16 +179,18 @@ def build():
     p.block(barrel,(0,222,-134),(52,165,33),4)
     p.block(polymer,(0,286,-153),(54,82,44),6)
     p.block(steel,(0,289,-174),(55,86,13),3)
-    p.block(barrel,(0,302,-212),(42,68,105),4,Matrix.Rotation(.24,3,'X'))
-    p.block(black,(0,313,-256),(46,70,15),3,Matrix.Rotation(.24,3,'X'))
+    if not split:
+        p.block(barrel,(0,302,-212),(42,68,105),4,Matrix.Rotation(.24,3,'X'))
+        p.block(black,(0,313,-256),(46,70,15),3,Matrix.Rotation(.24,3,'X'))
     p.block(polymer,(0,151,-177),(38,56,107),7,Matrix.Rotation(-.31,3,'X'))
     p.block(steel,(0,211,-178),(17,80,9),2)
     p.block(steel,(0,242,-159),(17,6,38),2)
     p.block(black,(0,200,-160),(10,10,25),2,Matrix.Rotation(-.3,3,'X'))
     for sign in (-1,1):
         n = sign*X
-        for j in range(4):
-            p.block(polymer,(sign*20.7,272+14*j,-213),(3,7,63),1.1,Matrix.Rotation(.24,3,'X'))
+        if not split:
+            for j in range(4):
+                p.block(polymer,(sign*20.7,272+14*j,-213),(3,7,63),1.1,Matrix.Rotation(.24,3,'X'))
         for j in range(5):
             p.block(black,(sign*18,144+5*j,-205+16*j),(3,43,4.5),.9,Matrix.Rotation(-.31,3,'X'))
         p.block(barrel,(sign*29,217,-95),(4,107,22),1.8)
@@ -322,7 +324,8 @@ def build():
     coated_lens(p, steel, edge, black, brass, white, rng)
     p.commit()
 
-    hands(glove,web,black,sleeve)
+    if not split:
+        hands(glove,web,black,sleeve)
 
 
 def hands(glove,web,black,sleeve):

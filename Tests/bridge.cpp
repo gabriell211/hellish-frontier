@@ -30,6 +30,9 @@ extern "C"
     void begin(int Stage,int Tour) { Run.Begin(Stage);Run.Exploring=Tour!=0; }
     void move(float Dt,float X,float Y,float Yaw,int Sprint) { Run.Move(Dt,X,Y,Yaw,Sprint!=0); }
     void equip(int Gun,int Sight,int Quiet) { Run.Equip(Gun,Sight,Quiet!=0); }
+    void adjustZoom(int Delta) { Run.AdjustZoom(Delta); }
+    void toggleSuppressor() { Run.ToggleSuppressor(); }
+    float attachmentLeft() { return Run.AttachmentLeft; }
     int shoot() { return Run.Fire(); }
     void contact(int I) { Run.Hit(I); }
     void jump() { Run.Jump(); }
