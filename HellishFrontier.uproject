@@ -1,0 +1,10 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Hellish Frontier | Serra do Sino",
+    "Modules": [
+        { "Name": "HellishFrontier", "Type": "Runtime", "LoadingPhase": "Default" },
+        { "Name": "SerraEditor", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+    ]
+}

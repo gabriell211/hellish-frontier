@@ -1,0 +1,276 @@
+// Import the Blender source bake once, on first opening in the editor.
+// Cooked games only reference the resulting native Unreal assets.
+#include "CoreMinimal.h"
+#include "HAL/FileManager.h"
+#include "Engine/Texture.h"
+#include "Materials/MaterialExpression.h"
+#include "Modules/ModuleManager.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionTextureSample.h"
+#include "Materials/MaterialExpressionVertexColor.h"
+#include "MeshDescription.h"
+#include "Misc/Compression.h"
+#include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Serialization/JsonSerializer.h"
+#include "StaticMeshAttributes.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogSerra, Log, All);
+
+namespace Serra
+{
+using FObject = TSharedPtr<FJsonObject>;
+
+static FString Root() { return FPaths::ProjectDir() / TEXT("Field"); }
+
+template <class T> T* GetAsset(const FString& Name, bool& bExists)
+{
+    const FString Path = TEXT("/Game/Serra/") + Name;
+    bExists = FPackageName::DoesPackageExist(Path);
+    if (bExists) return LoadObject<T>(nullptr, *(Path + TEXT(".") + Name));
+    return NewObject<T>(CreatePackage(*Path), FName(*Name), RF_Public | RF_Standalone);
+}
+
+static bool Save(UObject* Asset)
+{
+    UPackage* Package = Asset->GetOutermost();
+    FAssetRegistryModule::AssetCreated(Asset);
+    Asset->MarkPackageDirty();
+    const FString File = FPackageName::LongPackageNameToFilename(
+        Package->GetName(), FPackageName::GetAssetPackageExtension());
+    FSavePackageArgs Args;
+    Args.TopLevelFlags = RF_Public | RF_Standalone;
+    Args.SaveFlags = SAVE_NoError;
+    return UPackage::SavePackage(Package, Asset, *File, Args);
+}
+
+static UTexture2D* LoadMap(const FString& Key, const bool bNormal)
+{
+    bool bExists;
+    UTexture2D* Tex = GetAsset<UTexture2D>(TEXT("T_") + Key, bExists);
+    if (!Tex || bExists) return Tex;
+    FImage Image;
+    if (!FImageUtils::LoadImage(*(Root() / TEXT("Textures") / (Key + TEXT(".png"))), Image))
+        return nullptr;
+    // DirectX normal maps are already linear. Do not gamma-correct the data.
+    Image.GammaSpace = bNormal ? EGammaSpace::Linear : EGammaSpace::sRGB;
+    Image.ChangeFormat(ERawImageFormat::BGRA8, Image.GammaSpace);
+    Tex->Source.Init(Image.SizeX, Image.SizeY, 1, 1, TSF_BGRA8, Image.RawData.GetData());
+    Tex->SRGB = !bNormal;
+    Tex->CompressionSettings = bNormal ? TC_Normalmap : TC_Default;
+    Tex->PostEditChange();
+    return Save(Tex) ? Tex : nullptr;
+}
+
+template <class T> T* Node(UMaterial* Material, int32 X, int32 Y)
+{
+    T* Out = NewObject<T>(Material);
+    Material->GetExpressionCollection().AddExpression(Out);
+    Out->MaterialExpressionEditorX = X;
+    Out->MaterialExpressionEditorY = Y;
+    return Out;
+}
+
+static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
+                               TMap<FString,UTexture2D*>& Maps)
+{
+    bool bExists;
+    UMaterial* Mat = GetAsset<UMaterial>(TEXT("M_") + Name, bExists);
+    if (!Mat || bExists) return Mat;
+    const auto& RGB = Spec->GetArrayField(TEXT("tint"));
+    auto* Color = Node<UMaterialExpressionConstant3Vector>(Mat, -850, -240);
+    Color->Constant = FLinearColor(RGB[0]->AsNumber(), RGB[1]->AsNumber(), RGB[2]->AsNumber());
+    auto* Metal = Node<UMaterialExpressionConstant>(Mat, -230, 90);
+    Metal->R = Spec->GetNumberField(TEXT("metal"));
+    auto* Data = Mat->GetEditorOnlyData();
+    Data->Metallic.Connect(0, Metal);
+    Mat->TwoSided = Spec->GetBoolField(TEXT("two"));
+    const FString Tile = Spec->GetStringField(TEXT("surface"));
+    if (Name == TEXT("Vista"))
+    {
+        UTexture2D* Sky = LoadMap(TEXT("Mantiqueira"), false);
+        if (!Sky) return nullptr;
+        Mat->SetShadingModel(MSM_Unlit);
+        Mat->TwoSided = true;
+        auto* Image = Node<UMaterialExpressionTextureSample>(Mat,-780,20);
+        Image->Texture = Sky;
+        Image->SamplerType = SAMPLERTYPE_Color;
+        auto* Sunlight = Node<UMaterialExpressionMultiply>(Mat,-380,10);
+        Sunlight->A.Connect(0,Image);
+        Sunlight->ConstB = 6400.f;
+        Data->EmissiveColor.Connect(0,Sunlight);
+    }
+    else if (Tile.IsEmpty())
+    {
+        auto* Rough = Node<UMaterialExpressionConstant>(Mat,-300,230);
+        Rough->R = Spec->GetNumberField(TEXT("rough"));
+        Data->Roughness.Connect(0,Rough);
+        Data->BaseColor.Connect(0,Color);
+    }
+    else
+    {
+        const FString D = Tile + TEXT("_D"), N = Tile + TEXT("_N");
+        if (!Maps.Contains(D)) Maps.Add(D, LoadMap(D, false));
+        if (!Maps.Contains(N)) Maps.Add(N, LoadMap(N, true));
+        if (!Maps[D] || !Maps[N]) return nullptr;
+        auto* Diffuse = Node<UMaterialExpressionTextureSample>(Mat,-850,40);
+        Diffuse->Texture = Maps[D];
+        Diffuse->SamplerType = SAMPLERTYPE_Color;
+        auto* Normal = Node<UMaterialExpressionTextureSample>(Mat,-500,410);
+        Normal->Texture = Maps[N];
+        Normal->SamplerType = SAMPLERTYPE_Normal;
+        auto* Tint = Node<UMaterialExpressionMultiply>(Mat,-350,-110);
+        Tint->A.Connect(0,Diffuse);
+        Tint->B.Connect(0,Color);
+        auto* AO = Node<UMaterialExpressionVertexColor>(Mat,-400,-520);
+        auto* Weather = Node<UMaterialExpressionMultiply>(Mat,-140,-230);
+        Weather->A.Connect(0,Tint);
+        Weather->B.Connect(0,AO);
+        Data->BaseColor.Connect(0,Weather);
+        Data->Normal.Connect(0,Normal);
+        auto* Rough = Node<UMaterialExpressionMultiply>(Mat,-340,225);
+        Rough->A.Connect(4,Diffuse);
+        Rough->ConstB = Tile == TEXT("Liga") ? Spec->GetNumberField(TEXT("rough"))/.42f : 1.f;
+        Data->Roughness.Connect(0,Rough);
+    }
+    const float Glow = Spec->GetNumberField(TEXT("glow"));
+    if (Glow > 0)
+    {
+        auto* Emission = Node<UMaterialExpressionMultiply>(Mat,-410,-300);
+        Emission->A.Connect(0,Color);
+        Emission->ConstB = Glow;
+        Data->EmissiveColor.Connect(0,Emission);
+    }
+    Mat->PostEditChange();
+    return Save(Mat) ? Mat : nullptr;
+}
+
+static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FString,UMaterial*>& Mats)
+{
+    bool bExists;
+    UStaticMesh* Mesh = GetAsset<UStaticMesh>(TEXT("SM_") + Name,bExists);
+    if (!Mesh || bExists) return Mesh != nullptr;
+    const int32 Bytes = Spec->GetIntegerField(TEXT("bytes"));
+    TArray<uint8> Packed;
+    if (Bytes <= 0 || Bytes > 128*1024*1024 || Bytes%96 != 0 ||
+        !FFileHelper::LoadFileToArray(Packed,*(Root()/TEXT("Meshes")/(Name+TEXT(".hfm"))))) return false;
+    TArray<float> Raw;
+    Raw.SetNumUninitialized(Bytes/sizeof(float));
+    if (!FCompression::UncompressMemory(NAME_Zlib,Raw.GetData(),Bytes,Packed.GetData(),Packed.Num()))
+        return false;
+
+    TArray<uint8> Tones;
+    if (Name != TEXT("Plate") && Name != TEXT("Hills"))
+    {
+        const FString File = Root()/TEXT("Meshes")/(Name+TEXT("_AO.hfm"));
+        if (!FFileHelper::LoadFileToArray(Tones,*File) || Tones.Num() != Bytes/32*3) return false;
+    }
+    FStaticMeshSourceModel& Source = Mesh->AddSourceModel();
+    Source.BuildSettings.bRecomputeNormals = false;
+    Source.BuildSettings.bRecomputeTangents = true;
+    Source.BuildSettings.bGenerateLightmapUVs = false;
+    Source.BuildSettings.bUseFullPrecisionUVs = true;
+    FMeshDescription& Desc = *Mesh->CreateMeshDescription(0);
+    FStaticMeshAttributes Attr(Desc);
+    Attr.Register();
+    auto Points = Attr.GetVertexPositions();
+    auto Normals = Attr.GetVertexInstanceNormals();
+    auto Colors = Attr.GetVertexInstanceColors();
+    auto UV = Attr.GetVertexInstanceUVs();
+    UV.SetNumChannels(1);
+    auto Slots = Attr.GetPolygonGroupMaterialSlotNames();
+    int32 Offset = 0;
+    TArray<FVertexInstanceID> Corners;
+    Corners.Reserve(3);
+    for (const auto& Value : Spec->GetArrayField(TEXT("sections")))
+    {
+        const auto Section = Value->AsObject();
+        const FString Key = Section->GetStringField(TEXT("material"));
+        const int32 Count = Section->GetIntegerField(TEXT("vertices"));
+        if (Count < 3 || Count%3 || Count > (Raw.Num()-Offset)/8 || !Mats.Contains(Key)) return false;
+        const FName Slot(*Key);
+        Mesh->GetStaticMaterials().Add(FStaticMaterial(Mats[Key],Slot,Slot));
+        const FPolygonGroupID Group = Desc.CreatePolygonGroup();
+        Slots[Group] = Slot;
+        for (int32 i=0; i<Count; i+=3)
+        {
+            Corners.Reset();
+            for (int32 c=0; c<3; ++c, Offset+=8)
+            {
+                const float* V = &Raw[Offset];
+                const FVertexID Id = Desc.CreateVertex();
+                // Blender Y-forward to Unreal X-forward also flips handedness.
+                Points[Id] = FVector3f(V[1],V[0],V[2])*100.f;
+                const FVertexInstanceID Corner = Desc.CreateVertexInstance(Id);
+                Normals[Corner] = FVector3f(V[4],V[3],V[5]);
+                const int32 C = Offset/8*3;
+                Colors[Corner] = Tones.IsEmpty() ? FVector4f(1,1,1,1) :
+                    FVector4f(Tones[C]/255.f,Tones[C+1]/255.f,Tones[C+2]/255.f,1.f);
+                UV.Set(Corner,0,FVector2f(V[6],V[7]));
+                Corners.Add(Corner);
+            }
+            Desc.CreateTriangle(Group,Corners);
+        }
+    }
+    if (Offset != Raw.Num()) return false;
+    Mesh->CommitMeshDescription(0);
+    Mesh->CreateBodySetup();
+    Mesh->GetBodySetup()->CollisionTraceFlag = CTF_UseComplexAsSimple;
+    TArray<FText> Errors;
+    Mesh->Build(true, &Errors);
+    for (const FText& Error : Errors)
+    {
+        UE_LOG(LogSerra, Warning, TEXT("%s"), *Error.ToString());
+    }
+    return Save(Mesh);
+}
+
+static bool Import()
+{
+    IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("Serra")), true);
+    FString Text;
+    FObject Scene;
+    if (!FFileHelper::LoadFileToString(Text,*(Root()/TEXT("scene.json"))) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Scene) ||
+        !Scene.IsValid() || Scene->GetIntegerField(TEXT("version")) != 1) return false;
+    TMap<FString,UTexture2D*> Maps;
+    TMap<FString,UMaterial*> Materials;
+    for (const auto& Pair : Scene->GetObjectField(TEXT("materials"))->Values)
+    {
+        UMaterial* Mat = MakeMaterial(Pair.Key,Pair.Value->AsObject(),Maps);
+        if (!Mat) return false;
+        Materials.Add(Pair.Key,Mat);
+    }
+    for (const auto& Pair : Scene->GetObjectField(TEXT("meshes"))->Values)
+    {
+        UE_LOG(LogSerra, Display, TEXT("Serra: %s"), *Pair.Key);
+        if (!MakeMesh(Pair.Key,Pair.Value->AsObject(),Materials)) return false;
+    }
+    return true;
+}
+}
+
+class FSerraEditorModule final : public IModuleInterface
+{
+public:
+    virtual void StartupModule() override
+    {
+        if (!GIsEditor || IsRunningCommandlet()) return;
+        if (Serra::Import()) UE_LOG(LogSerra, Display, TEXT("Serra assets ready"));
+        else UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/"));
+    }
+};
+IMPLEMENT_MODULE(FSerraEditorModule, SerraEditor)
