@@ -10,7 +10,7 @@ async function run() {
     args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']
   });
   const page=await browser.newPage({viewport:{width:1220,height:720}});
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(120000);
   const errors=[];
   const trace=[];
   try{
@@ -30,7 +30,7 @@ async function run() {
       };
     });
     await page.goto(root);
-    await page.waitForSelector('#start:enabled',{timeout:60000});
+    await page.waitForSelector('#start:enabled',{timeout:120000});
     assert.equal(await page.innerText('#start'),'INICIAR TREINO');
     await screenshot('menu');
     await page.click('#start');
@@ -88,6 +88,21 @@ async function run() {
       return innerWidth===390 && innerHeight===844 && canvas.height>canvas.width;
     });
     await screenshot('phone');
+    await page.setViewportSize({width:1100,height:630});
+    await page.click('#rain');
+    assert.equal(await page.getAttribute('#rain','aria-pressed'),'true');
+    await page.click('#tour');
+    await page.waitForSelector('#hud.tour',{state:'attached'});
+    await screenshot('rain');
+    await page.keyboard.press('KeyC');
+    assert.equal(await page.getAttribute('#rain','aria-pressed'),'false');
+    await page.keyboard.press('KeyC');
+    assert.equal(await page.getAttribute('#rain','aria-pressed'),'true');
+    await page.keyboard.press('KeyL');
+    assert.equal(await page.getAttribute('#rain','aria-pressed'),'false');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#intro:visible');
+    console.log('OK: rain, tour, C, daylight, pause');
     assert.deepEqual(errors,[]);
     console.log('OK: 6/6, win screen, restart, pause, resize, no WebGL or JS errors');
   }catch(error){

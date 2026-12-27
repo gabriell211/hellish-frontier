@@ -1,5 +1,7 @@
 """South entrance of Serra do Sino. Uses Mason's existing material palette."""
-from math import cos, sin, tau
+from math import cos, sin, tau, pi
+from random import Random
+from joinery import hinge, knocker, raised, stud
 
 
 def details(m):
@@ -41,22 +43,52 @@ def details(m):
         box('Pedra',side*5.21,.006,2.645,4.31,.104,.111)
         m.chips(side*3.71,.46,.363,4)
         m.chips(side*4.68,2.419,.191,2)
-        # Forged straps over the timber, individually riveted into the stiles.
-        box('Madeira',side*.053,-.149,1.44,.081,.049,2.85)
-        for level in (.275,1.12,2.5):
-            box('Ferro',side*1.316,-.152,level,2.55,.041,.108)
-            rod('Cinta',(side*2.53,-.19,level-.127),
-                (side*2.53,-.19,level+.127),.041,8)
-            for dx in (.15,.48,.945,1.44,1.91,2.385):
-                rod('Rebite',(side*dx,-.171,level),(side*dx,-.186,level),.021,6,.016)
-        box('Cinta',side*.234,-.154,1.4,.14,.064,.23)
-        rod('Ouro',(side*.235,-.175,1.432),(side*.235,-.232,1.432),.044,8,.026)
-        ring=[(side*.235+.075*sin(tau*i/12),-.234,1.357+.081*cos(tau*i/12))
-              for i in range(13)]
-        m.curve('Ouro',ring,.012,6)
-        box('Cinta',side*.122,-.197,1.117,.075,.069,.164)
-    rod('Rebite',(-.34,-.232,1.114),(.372,-.232,1.114),.029,8)
-    rod('Rebite',(.271,-.232,1.114),(.271,-.254,.981),.019,7)
+        # Shadow gaps and mismatched salvaged boards behind the long strap hinges.
+        rng=Random(7748+side)
+        planks=14
+        pitch=2.549/planks
+        for i in range(planks):
+            px=side*(.007+(i+.5)*pitch)
+            d=rng.uniform(.178,.187)
+            raised(m,'PortaAzul',px,1.441,pitch-.0035,2.841-rng.uniform(0,.015),
+                   [(0,.124),(.004,d-.008),(.01,d)],skew=rng.uniform(-.0014,.0014))
+            for z in (.088,2.769):
+                stud(m,px,d,z,.009)
+            if i%3:
+                q=px+rng.uniform(-.052,.052)
+                h=rng.uniform(.128,.377)
+                m.emit('Casca',[(q-.007,-d-.001,.044),(q+.006,-d-.001,.044),
+                                (q+.003,-d-.001,h*.53),(q+.009,-d-.001,h)],
+                       [(0,1,2),(0,2,3)])
+        for offset in (.079,2.457):
+            raised(m,'PortaAzul',side*offset,1.442,.131,2.84,
+                   [(0,.173),(.007,.213),(.014,.22)])
+        for level in (.271,1.147,2.502):
+            raised(m,'PortaAzul',side*1.271,level,2.52,.169,
+                   [(0,.174),(.011,.21),(.018,.221)])
+            hinge(m,2.5*side,level,side,.224,1.956,True)
+            # Forked and curled tails, wrought on a wider pitch than the house hinges.
+            for s in (-1,1):
+                path=[(side*1.91,-.232,level),(side*1.727,-.232,level+s*.048)]
+                for k in range(15):
+                    t=k/14
+                    a=pi*.72+t*2.36*pi
+                    radius=.101*(1-.81*t)
+                    path.append((side*(1.618-radius*cos(a)),-.232,
+                                 level+s*(.197-radius*sin(a))))
+                m.curve('Ferro',path,.012,5)
+                stud(m,1.62*side,.236,level+.195*s,.019,'Ouro')
+        knocker(m,side*.281,1.646,.189,.105,side*.003,True)
+        raised(m,'Cinta',side*.211,1.142,.359,.156,[(0,.222),(.007,.247)])
+        for dx in (.071,.358):
+            for z in (1.091,1.193):
+                stud(m,side*dx,.247,z,.011)
+        for dx in (.124,.306):
+            box('Ferro',side*dx,-.267,1.136,.058,.078,.112)
+            box('Cinta',side*dx,-.31,1.137,.062,.012,.101)
+    rod('Rebite',(-.373,-.278,1.137),(.385,-.278,1.137),.027,13)
+    rod('Rebite',(.193,-.278,1.137),(.193,-.316,.983),.017,10)
+    rod('Ouro',(.193,-.315,1.014),(.193,-.325,.969),.026,10,.022)
 
     # Beyond the wall, higher rooflines pick up the homes' clay tiles and trim.
     for x,y,width,top,paint in [

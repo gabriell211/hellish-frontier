@@ -9,10 +9,12 @@ import supply
 
 PALETTE = {
     **supply.FINISHES,
+    'PortaAzul': ((1.,1.,1.),'Portal',.91),
+    'PortaCedro': ((1.,1.,1.),'Cedro',.91),
     'Jade': ((.054,.197,.094),'Mineral',.65), 'Oliva': ((.247,.351,.067),'Mineral',.7),
     'Carmim': ((.684,.018,.163),'Folha',1), 'Petala': ((1,.124,.336),'Folha',1),
     'Vista': ((1,1,1),'',1), 'Reparo': ((.57,.472,.323),'Reboco',2.08),
-    'Coqueiro': ((.229,.182,.141),'Coqueiro',.77), 'Casca': ((.172,.124,.089),'Casca',.77), 'Barro': ((.424,.167,.08),'Tijolo',.52), 'Limo': ((.111,.156,.064),'Mineral',.22),
+    'Coqueiro': ((.282,.238,.185),'Coqueiro',1), 'Casca': ((.172,.124,.089),'Casca',.77), 'Barro': ((.424,.167,.08),'Tijolo',.52), 'Limo': ((.111,.156,.064),'Mineral',.22),
     'Azul': ((.177,.57,.553),'Reboco',4.31), 'Cal': ((.958,.917,.853),'Reboco',4.86),
     'Ocre': ((.932,.531,.198),'Reboco',4.72), 'Pedra': ((.38,.36,.30),'Cantaria',1.27),
     'Madeira': ((.22,.104,.049),'Tabua',1.2), 'Telha': ((.60,.173,.068),'Mineral',1),
@@ -193,27 +195,8 @@ def garden():
     def palm(x,y,h,lean,rotation,spread=1):
         def trunk(t):
             return Vector((x + lean*t*t, y + .63*sin(2.1*t), h*t))
-        # Annular ridges replace the light bands at the end of each segment.
-        # Share all the rings along a trunk to keep normal interpolation continuous.
-        pts, faces = [], []
-        n=15
-        rings=round(h/.19)
-        for i in range(rings+1):
-            t=i/rings
-            for delta,fade in ((0,1.066),(.12,1.01),(.81,.97)):
-                if i==rings and delta:continue
-                z=t+delta/rings
-                w=(.135*(1-.32*z)+.087*exp(-z*10)) * fade
-                start=len(pts)
-                for j in range(n):
-                    a=tau*j/n
-                    u,_=axes(a)
-                    pts.append(trunk(z)+u*(w*(1+.026*sin(a*5+z*14)))+
-                               up*(.01*sin(2*a+z*13)+.006*sin(5*a-z*41)))
-                    if start:
-                        b,c=start+j,start+(j+1)%n
-                        faces.append((b-n,c-n,c,b))
-        m.emit('Coqueiro',pts,faces)
+        import coqueiro
+        coqueiro.stem(m,BLADE_UV,trunk,h,rotation)
         crown = trunk(1)
         for i in range(9):
             u, _ = axes(i*2.4)
@@ -248,7 +231,7 @@ def garden():
         for i in range(8):
             u,_ = axes(i*2.4)
             p = crown + u*rand(.18,.37) + up*rand(-.19,.09)
-            m.rod(choose(('Ocre','Oliva','Madeira')),p,p+.18*up,.092,7,.061)
+            coqueiro.fruit(m,p,crown,choose(('Ocre','Oliva','Madeira')))
 
     # Keep the skyline of the church and bell tower readable from the gate.
     for data in [(5.58,9.81,6.26,.66,1.3,1.04),(-5.16,15.9,8.81,-.77,2.3,1.05),

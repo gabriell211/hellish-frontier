@@ -30,18 +30,4 @@ flakes=np.clip(blur(38)+.21*pores-1.45,0,1)
 s.save('Tijolo',.71+.083*fired+.055*pores-.22*flakes,.066*fired+.029*pores-.119*flakes,
        .74+.05*pores,1.95,(1,1+.21*flakes,1+.15*flakes))
 
-# Coconut trunk. Shallow scars from old petiole sheaths spiral around the stem.
-# The radius varies slowly, and the scar tissue is greyer than the cork.
-s.grid(1024)
-x,y,g=s.x,s.y,s.grain
-warp = .048*blur(6,4) + .021*blur(17,9) + .008*blur(64,14)
-phase = (y*9+warp+.063*blur(4,9))%1
-edge = np.minimum(phase,1-phase)
-scar = np.exp(-253*edge**2)
-brow = np.exp(-164*(phase-.104)**2)
-ridge = .44*blur(31,147)+.23*blur(132,28)+.44*g+.54*blur(72,71)
-web = blur(15,4)+.82*blur(36,19)+.58*ridge
-lichen = s.sat((web+.74*blur(7)-1.22)*2.)
-tone = .699+.052*web+.088*ridge-.229*scar+.09*brow+.056*lichen
-s.save('Coqueiro',tone, .25*ridge+.67*web-2.8*scar+1.6*brow,
-       .774+.057*ridge,1024/1540,(1-.21*lichen,.94+.02*lichen,.89-.13*lichen))
+# Run Art/coqueiro.py to regenerate the cylindrical coconut bark.

@@ -14,7 +14,9 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "MeshDescription.h"
@@ -38,7 +40,7 @@ static FString Root() { return FPaths::ProjectDir() / TEXT("Field"); }
 
 template <class T> T* GetAsset(const FString& Name, bool& bExists)
 {
-    const FString Path = TEXT("/Game/Serra/") + Name;
+    const FString Path = TEXT("/Game/Serra/V02/") + Name;
     bExists = FPackageName::DoesPackageExist(Path);
     if (bExists) return LoadObject<T>(nullptr, *(Path + TEXT(".") + Name));
     return NewObject<T>(CreatePackage(*Path), FName(*Name), RF_Public | RF_Standalone);
@@ -94,6 +96,48 @@ template <class T> T* Node(UMaterial* Material, int32 X, int32 Y)
     return Out;
 }
 
+static UMaterialExpressionScalarParameter* RainParameter(UMaterial* Mat)
+{
+    auto* Amount = Node<UMaterialExpressionScalarParameter>(Mat,-820,660);
+    Amount->ParameterName = TEXT("RainStrength");
+    Amount->DefaultValue = 0.f;
+    return Amount;
+}
+
+static bool MakeRainMaterial()
+{
+    bool bExists;
+    UMaterial* Mat = GetAsset<UMaterial>(TEXT("M_Rain"),bExists);
+    if (!Mat || bExists) return Mat != nullptr;
+    Mat->SetShadingModel(MSM_Unlit);
+    Mat->BlendMode = BLEND_Translucent;
+    Mat->bUsedWithInstancedStaticMeshes = true;
+    auto* Streak = Node<UMaterialExpressionConstant3Vector>(Mat,-400,100);
+    Streak->Constant = FLinearColor(1150.f,1410.f,1550.f);
+    auto* Fade = Node<UMaterialExpressionMultiply>(Mat,-350,390);
+    Fade->A.Connect(0,RainParameter(Mat));
+    Fade->ConstB = .245f;
+    Mat->GetEditorOnlyData()->EmissiveColor.Connect(0,Streak);
+    Mat->GetEditorOnlyData()->Opacity.Connect(0,Fade);
+    Mat->PostEditChange();
+    return Save(Mat);
+}
+
+// Keep the authored variation in each map. A fully soaked surface still has
+// different response on the stone, grout and puddle portions of the same UV.
+static UMaterialExpression* InRain(UMaterial* Mat, UMaterialExpression* Source,
+    UMaterialExpression* Amount, float WetScale, int32 Y)
+{
+    auto* Blend = Node<UMaterialExpressionLinearInterpolate>(Mat,-135,Y);
+    Blend->ConstA = 1.f;
+    Blend->ConstB = WetScale;
+    Blend->Alpha.Connect(0,Amount);
+    auto* Product = Node<UMaterialExpressionMultiply>(Mat,60,Y-105);
+    Product->A.Connect(0,Source);
+    Product->B.Connect(0,Blend);
+    return Product;
+}
+
 static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
                                TMap<FString,UTexture2D*>& Maps)
 {
@@ -121,7 +165,7 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         auto* Sunlight = Node<UMaterialExpressionMultiply>(Mat,-380,10);
         Sunlight->A.Connect(0,Image);
         Sunlight->ConstB = 4800.f;
-        Data->EmissiveColor.Connect(0,Sunlight);
+        Data->EmissiveColor.Connect(0,InRain(Mat,Sunlight,RainParameter(Mat),.39f,200));
     }
     else if (Tile.IsEmpty())
     {
@@ -169,12 +213,29 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         auto* Weather = Node<UMaterialExpressionMultiply>(Mat,-140,-230);
         Weather->A.Connect(0,Tint);
         Weather->B.Connect(0,AO);
-        Data->BaseColor.Connect(0,Weather);
         Data->Normal.Connect(0,Normal);
         auto* Rough = Node<UMaterialExpressionMultiply>(Mat,-340,225);
         Rough->A.Connect(4,Diffuse);
         Rough->ConstB = Tile == TEXT("Liga") ? Spec->GetNumberField(TEXT("rough"))/.42f : 1.f;
-        Data->Roughness.Connect(0,Rough);
+        // The first-person mesh and the target paint stay legible in all light.
+        if (Name.StartsWith(TEXT("Car_")) || Name == TEXT("Alvo") || Name == TEXT("Giz"))
+        {
+            Data->BaseColor.Connect(0,Weather);
+            Data->Roughness.Connect(0,Rough);
+        }
+        else
+        {
+            const bool bRoad = Tile == TEXT("Laje");
+            const bool bPlant = Tile == TEXT("Folha") || Tile == TEXT("Coqueiro");
+            const bool bTimber = Tile == TEXT("Tabua") || Tile == TEXT("Cedro") ||
+                Tile == TEXT("Portal") || Tile == TEXT("OlivaCaixa") || Tile == TEXT("Casca");
+            const bool bFabric = Tile == TEXT("Juta");
+            auto* Amount = RainParameter(Mat);
+            const float Brightness = bRoad ? .67f : (bTimber || bFabric ? .71f : .86f);
+            const float Finish = bRoad ? .53f : (bPlant ? .48f : (bTimber ? .63f : .79f));
+            Data->BaseColor.Connect(0,InRain(Mat,Weather,Amount,Brightness,-60));
+            Data->Roughness.Connect(0,InRain(Mat,Rough,Amount,Finish,430));
+        }
     }
     const float Glow = Spec->GetNumberField(TEXT("glow"));
     if (Glow > 0)
@@ -270,7 +331,7 @@ static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FStrin
 
 static bool Import()
 {
-    IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("Serra")), true);
+    IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("Serra/V02")), true);
     FString Text;
     FObject Scene;
     if (!FFileHelper::LoadFileToString(Text,*(Root()/TEXT("scene.json"))) ||
@@ -278,6 +339,7 @@ static bool Import()
         !Scene.IsValid() || Scene->GetIntegerField(TEXT("version")) != 1) return false;
     TMap<FString,UTexture2D*> Maps;
     TMap<FString,UMaterial*> Materials;
+    if (!MakeRainMaterial()) return false;
     for (const auto& Pair : Scene->GetObjectField(TEXT("materials"))->Values)
     {
         UMaterial* Mat = MakeMaterial(Pair.Key,Pair.Value->AsObject(),Maps);
@@ -305,7 +367,7 @@ public:
         }
         else
         {
-            UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/"));
+            UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/V02/"));
         }
     }
 };

@@ -1,3 +1,4 @@
+import {createRainSound} from './rainfall.js';
 import {view} from './view.js';
 
 const $=id=>document.getElementById(id);
@@ -6,7 +7,8 @@ const pad=n=>String(n).padStart(2,'0');
 const canvas=$('field'), intro=$('intro'), hud=$('hud'), start=$('start');
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 const sounds={};
-let audio,muted=false;
+let audio,muted=false,ambience,raining=false,active=false;
+function rainSound(){ambience?.(!muted&&raining&&active ? .87 : 0)}
 function play(name){
   if(muted || !audio || !sounds[name])return;
   const src=audio.createBufferSource();
@@ -17,13 +19,14 @@ async function unlockSound(){
   if(!globalThis.AudioContext||muted)return;
   if(audio){await audio.resume();return}
   audio=new AudioContext();
+  ambience=createRainSound(audio);
   await Promise.all(['Shot','Hit','Reload'].map(async n=>{
     const r=await fetch('/Content/AudioPCM/'+n+'.wav');
     sounds[n]=await audio.decodeAudioData(await r.arrayBuffer());
   }));
 }
 $('sound').onclick=()=>{
-  muted=!muted;$('sound').classList.toggle('muted',muted);
+  muted=!muted;rainSound();$('sound').classList.toggle('muted',muted);
   $('sound').setAttribute('aria-label',muted?'Ativar som':'Desativar som');
 };
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
@@ -40,7 +43,7 @@ async function setup(){
   const neutral={x:0,y:0,z:0,yaw:0,pitch:0,aim:0,step:0,bob:0,reload:0,recoil:0};
   const hero={...neutral};
   const lobby={...neutral,yaw:-.103,pitch:.082};
-  let exploring=false,active=false,entered=false,fire=false,scope=false,paused=false,up=0;
+  let exploring=false,entered=false,fire=false,scope=false,paused=false,up=0;
   let stickX=0,stickY=0,last=0,raf=0;
   const label=start.querySelector('span');
   const obstacles=[
@@ -48,7 +51,8 @@ async function setup(){
     ...boxes.map(([x,y,h])=>[x,y,.45,.425,.735*h]),
     ...bags.map(([x,y])=>[x,y,1.19,.26,.83]),
 
-    [4.76,5.9,.71,1.65,1.2],[-4.65,11.3,.17,.17,8],[4.75,22.3,.14,.14,8]
+    [4.76,5.9,.71,1.65,1.2],[-4.65,11.3,.17,.17,8],[4.75,22.3,.14,.14,8],
+    [-4.68,24.47,.19,.28,8],[4.34,-5.04,.19,.27,8]
   ];
   function blocked(x,y,z){
     if(!exploring && plates.some(([a,b,c])=>z<c&&Math.abs(a-x)<.43&&Math.abs(b-y)<.43))return true;
@@ -118,19 +122,21 @@ async function setup(){
   }
   function tick(t){
     if(!active)return;
-    let dt=limit((t-last)*.001,0,.65);last=t;
+    const elapsed=limit((t-last)*.001,0,.65);last=t;
+    let dt=elapsed;
     while(dt>0&&active){
       const part=Math.min(.022,dt);
       step(part);
       dt-=part;
     }
     if(active){
-      display();world.frame(hero);raf=requestAnimationFrame(tick);
+      if(raining&&!muted)ambience?.setListener(hero.x,hero.y,hero.yaw);
+      display();world.frame(hero,elapsed);raf=requestAnimationFrame(tick);
     }
   }
   function menu(win=false){
     if(!active)return;
-    active=false;cancelAnimationFrame(raf);
+    active=false;rainSound();cancelAnimationFrame(raf);
     fire=scope=false;
     keys.clear();stickX=stickY=0;
     $('joy').firstElementChild.style.transform='';
@@ -152,14 +158,28 @@ async function setup(){
     active=entered=true;
     intro.hidden=true;hud.hidden=false;
     world.resize();world.frame(hero);
-    unlockSound().catch(console.warn);
+    unlockSound().then(rainSound).catch(console.warn);
     if(!isTouch()){
       canvas.requestPointerLock?.()?.catch(()=>{$('caption').textContent='MOUSE  MIRAR   •   ESC  PAUSAR'});
     }
     last=performance.now();raf=requestAnimationFrame(tick);
   }
   start.onclick=launch;
+  function weatherIcon(){
+    $('rain').setAttribute('aria-pressed',String(raining));
+    $('rain').title=(raining?'Parar chuva':'Chuva')+' (C)';
+    rainSound();
+  }
+  $('rain').onclick=()=>{
+    raining=!raining;
+    world.setRain(raining,!active);
+    $('light').style.color='';
+    weatherIcon();
+    world.frame(active||paused?hero:lobby);
+  };
   $('light').onclick=()=>{
+    raining=false;
+    weatherIcon();
     $('light').style.color=world.lighting()?'#ffbd37':'';
     world.frame(active||paused?hero:lobby);
   };
@@ -171,6 +191,7 @@ async function setup(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)menu()});
   document.addEventListener('keydown',e=>{
     if(e.repeat)return;
+    if(e.code==='KeyC')$('rain').click();
     if(e.code==='KeyL')$('light').click();
     if(!active){
       if((e.code==='Enter'||(e.code==='KeyF'&&entered))&&!start.disabled){
@@ -234,6 +255,7 @@ async function setup(){
   $('tour').hidden=false;
   $('progress').hidden=true;
   label.textContent='INICIAR TREINO';
+  $('rain').disabled=false;
   start.disabled=false;
 }
 setup().catch(err=>{

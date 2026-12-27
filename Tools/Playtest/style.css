@@ -77,3 +77,9 @@ strong{font:22px Head;color:var(--gold)}
 #hud.tour :is(.hudleft,.hudright,#ammo,#feedback,#cross,#caption,#fire,#mag){display:none}
 @media(max-width:1130px){aside{display:none}.keys{gap:12px}}
 @media(max-height:570px){#tour{font-size:13px;padding:3px 0;margin-top:4px}}
+
+#rain{width:auto;display:flex;gap:10px;padding:0 14px;font:12px Mono;letter-spacing:.05em}
+#rain[aria-pressed=true]{color:#ffcf6b;border-color:#ffcf6b;background:#0b1318cc}
+#rain:disabled{cursor:wait;opacity:.65}
+@media(max-width:680px),(pointer:coarse){#rain span{display:none}#rain{width:36px;padding:6px}.tools{gap:5px}}
+@media(max-width:395px){.mast span{max-width:78px}.tools{right:3%}}

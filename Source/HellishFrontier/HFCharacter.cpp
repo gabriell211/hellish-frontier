@@ -1,5 +1,6 @@
 #include "HFCharacter.h"
 #include "HFAudio.h"
+#include "HFWeather.h"
 
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
@@ -62,7 +63,7 @@ void AHFCharacter::BeginPlay()
     SpawnPose = GetActorTransform();
     // The editor import step creates the mesh after the first module build.
     Carbine->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
-        TEXT("/Game/Serra/SM_Carbine.SM_Carbine")));
+        TEXT("/Game/Serra/V02/SM_Carbine.SM_Carbine")));
 }
 
 void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
@@ -82,6 +83,7 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("HFFire", IE_Released, this, &AHFCharacter::EndFire);
     Input->BindAction("HFReload", IE_Pressed, this, &AHFCharacter::BeginReload);
     Input->BindAction("HFExplore", IE_Pressed, this, &AHFCharacter::ToggleExplore);
+    Input->BindAction("HFRain", IE_Pressed, this, &AHFCharacter::ToggleRain);
     Input->BindAction("HFRetry", IE_Pressed, this, &AHFCharacter::RestartRun);
 }
 
@@ -92,6 +94,12 @@ void AHFCharacter::FindPlates()
     for (AActor* Plate : Found) Plates.Add(Plate);
     Drill.Reset(Plates.Num());
     ScanDelay = 1.f;
+}
+
+void AHFCharacter::ToggleRain()
+{
+    AActor* Weather = UGameplayStatics::GetActorOfClass(GetWorld(),AHFWeather::StaticClass());
+    if (AHFWeather* Sky = Cast<AHFWeather>(Weather)) Sky->ToggleRain();
 }
 
 void AHFCharacter::ToggleExplore()

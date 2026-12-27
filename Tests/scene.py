@@ -37,12 +37,18 @@ def png(name):
         return struct.unpack('>IIBB',header[16:])
 
 surfaces = set(m['surface'] for m in scene['materials'].values()) - {''}
+high_detail = {'Portal', 'Cedro', 'Coqueiro'}
+assert high_detail <= surfaces, high_detail - surfaces
 for tile in surfaces:
     w,h,b,d=png(tile+'_D')
     assert b==8 and d==6
+    if tile in high_detail:
+        assert (w,h) == (2048,2048), (tile,w,h)
     assert png(tile+'_N') == (w,h,8,2)
-for image in ('Mantiqueira','Nuvem','Cal','Contact'):
+for image in ('Mantiqueira','Nuvem','Cal'):
     png(image)
+assert png('Contact') == (1024,2816,8,0)
+assert png('Abrigo') == (512,1408,8,0)
 for name in ('Shot','Hit','Reload'):
     with wave.open(str(root/'Content/AudioPCM'/(name+'.wav'))) as wav:
         assert wav.getnchannels()==1 and wav.getsampwidth()==2 and wav.getframerate()==44100

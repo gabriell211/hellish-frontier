@@ -2,6 +2,7 @@
 
 #include "HFCharacter.h"
 #include "HFHUD.h"
+#include "HFWeather.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -29,7 +30,7 @@ namespace
     void Place(UWorld* World, const FString& Name, bool bSolid,
                const FVector& Position = FVector::ZeroVector)
     {
-        const FString AssetPath = FString::Printf(TEXT("/Game/Serra/SM_%s.SM_%s"), *Name,*Name);
+        const FString AssetPath = FString::Printf(TEXT("/Game/Serra/V02/SM_%s.SM_%s"), *Name,*Name);
         UStaticMesh* Model = LoadObject<UStaticMesh>(nullptr, *AssetPath);
         if (!Model)
         {
@@ -44,6 +45,7 @@ namespace
         Part->SetCollisionProfileName(bSolid ? FName(TEXT("BlockAll")) : FName(TEXT("NoCollision")));
         Part->SetGenerateOverlapEvents(false);
         if (bPlate) Part->GetOwner()->Tags.Add(TEXT("HFPlate"));
+        else Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
         if (Name == TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
         Part->RegisterComponent();
     }
@@ -72,6 +74,7 @@ namespace
         Sun->SetLightColor(FLinearColor(1.f,.962f,.895f));
         Sun->RegisterComponent();
         auto* Fog = MakePart<UExponentialHeightFogComponent>(World);
+        Fog->SetMobility(EComponentMobility::Movable);
         Fog->SetFogDensity(.018f);
         Fog->SetStartDistance(850.f);
         Fog->SetVolumetricFog(true);
@@ -81,6 +84,8 @@ namespace
         Fill->SetRealTimeCapture(true);
         Fill->SetIntensity(1.62f);
         Fill->RegisterComponent();
+        if (AHFWeather* Weather = World->SpawnActor<AHFWeather>())
+            Weather->SetAtmosphere(Sun,Fill,Fog);
     }
 }
 

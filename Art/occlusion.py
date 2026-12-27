@@ -58,14 +58,14 @@ def bake(targets,reach,bias,samples,sky=None):
             x,y,z=data[offset:end,:3].T
             mat=sec['material']
             if mat in ('Rua','Vista','Luz'):rgb[:]=1
-            if mat in ('Pedra','Azul','Ocre','Cal','Indigo','Reparo','Barro'):
+            if mat in ('Pedra','Azul','Ocre','Cal','Indigo','Reparo','Barro','PortaAzul','PortaCedro'):
                 # Rain splash, rising damp and run-off from upper cornices.
                 u=x+y
                 m=np.sin(u*2.33)+.65*np.cos(u*7)+.43*np.cos(u*14.7)+.19*np.sin(u*32)
                 damp=np.clip((1.22+.24*m-z)*1.23,0,1)
                 tide=np.clip(.4+.4*np.sin(u*6.5)+.17*np.sin(u*27.7),0,1)
                 rgb *= 1-damp[:,None]*np.array([.49,.42,.56])
-                if mat!='Indigo':
+                if mat not in ('Indigo','PortaAzul','PortaCedro'):
                     rgb *= 1-.23*tide[:,None]*np.clip((z%3.34-.5)*.43,0,1)[:,None]
             elif key=='Carbine' and scene['materials'][mat]['surface']=='Grafite':
                 rgb *= .83+.49*wear[offset:end,None]

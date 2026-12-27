@@ -1,4 +1,5 @@
 import * as T from '/node_modules/three/build/three.module.js';
+import {makeWeather} from './weather.js';
 import {wetRoad,coatedGlass,haze as scatter} from './optics.js';
 const radians=T.MathUtils.degToRad;
 export async function view(canvas, progress) {
@@ -9,6 +10,7 @@ export async function view(canvas, progress) {
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.08;
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(60,1,.018,330);
+  camera.layers.enable(1);
   const stage=new T.Group();
   stage.rotation.x=-Math.PI/2;
   scene.add(camera,stage);
@@ -58,14 +60,14 @@ export async function view(canvas, progress) {
   scene.environmentIntensity=.31;
   pm.dispose();
   const loader=new T.TextureLoader(), tex={}, meshes={}, mats={}, vertex={};
-  const board=await (await fetch('/Field/scene.json')).json();
+  const board=await (await fetch('/Field/scene.json',{cache:'no-cache'})).json();
   const names=[...new Set(Object.values(board.materials).map(x=>x.surface).filter(Boolean))];
   const meshNames=Object.keys(board.meshes);
   const total=2*names.length+meshNames.length;
   let done=0;
   await Promise.all([
     ...names.flatMap(n=>['D','N'].map(async type=>{
-      const map=await loader.loadAsync('/Field/Textures/'+n+'_'+type+'.png');
+      const map=await loader.loadAsync('/Field/Textures/'+n+'_'+type+'.png?art=2');
       map.flipY=false;
       map.wrapS=map.wrapT=T.RepeatWrapping;
       map.anisotropy=4;
@@ -74,11 +76,11 @@ export async function view(canvas, progress) {
       progress(++done/total);
     })),
     ...meshNames.map(async n=>{
-      const ab=await fetch('/Field/Meshes/'+n+'.hfm');
+      const ab=await fetch('/Field/Meshes/'+n+'.hfm?art=2');
       const raw=await new Response(ab.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
       if(raw.byteLength!==board.meshes[n].bytes)throw Error('Malha incompleta: '+n);
       if(!['Hills','Plate'].includes(n)){
-        const shade=await fetch('/Field/Meshes/'+n+'_AO.hfm');
+        const shade=await fetch('/Field/Meshes/'+n+'_AO.hfm?art=2');
         vertex[n]=new Uint8Array(await shade.arrayBuffer());
       }
       meshes[n]=new T.InterleavedBuffer(new Float32Array(raw),8);
@@ -94,7 +96,7 @@ export async function view(canvas, progress) {
   lime.flipY=false;lime.colorSpace=T.SRGBColorSpace;
   lime.wrapS=lime.wrapT=T.MirroredRepeatWrapping;
   lime.anisotropy=8;
-  const contact=await loader.loadAsync('/Field/Textures/Contact.png');
+  const contact=await loader.loadAsync('/Field/Textures/Contact.png?art=2');
   contact.flipY=false;
   contact.channel=1;
   for(const [name,m] of Object.entries(board.materials)){
@@ -200,15 +202,22 @@ export async function view(canvas, progress) {
   flash.position.set(0,-.09,-.71);
   weapon.add(rifle,flash);
   camera.add(weapon);
-  const reflections=wetRoad(renderer,scene,mats.Rua,weapon);
+  const shelter=await loader.loadAsync('/Field/Textures/Abrigo.png');
+  shelter.flipY=false;
+  shelter.minFilter=shelter.magFilter=T.NearestFilter;
+  shelter.generateMipmaps=false;
+  const weather=makeWeather(scene,shelter);
+  const reflections=wetRoad(renderer,scene,mats.Rua,weapon,weather);
   const coating=coatedGlass(weapon,panorama);
   const direction=new T.Vector3(-.207,.424,-1).normalize();
   for(const [n,material] of Object.entries(mats)){
+    if(!n.startsWith('Car_'))weather.coat(material,board.materials[n].surface);
     if(n!=='Vista')scatter(material,direction,board.materials[n].two);
   }
-  let sunny=true;
-  function lighting(){
-    sunny=!sunny;
+  let sunny=false;
+  const stormSky=new T.Color(.56,.645,.762);
+  function atmosphere(){
+    const r=weather.rain.value;
     mats.Vista.map=sunny?panorama:clouds;
     mats.Vista.color.copy(sunny?new T.Color(1.6,1.41,1.27):new T.Color(1.16,1.19,1.25));
     sun.color.set(sunny?0xffd091:0xfff5e6);
@@ -224,11 +233,36 @@ export async function view(canvas, progress) {
     scene.fog.color.set(sunny?0xc8d4cf:0xc7d8e6);
     scene.fog.density=sunny?.0093:.0082;
     renderer.toneMappingExposure=sunny?1.08:1.24;
+    if(r>0){
+      mats.Vista.color.lerp(stormSky,r);
+      hemi.intensity*=1.-.42*r;
+      hemi.groundColor.lerp(new T.Color(0xb5c1cb),r);
+      sun.intensity*=1.-.72*r;
+      fill.intensity*=1.-.6*r;
+      scene.environmentIntensity*=1.-.12*r;
+      scene.fog.color.lerp(new T.Color(0x8596a3),r);
+      scene.fog.density+=.0128*r;
+      renderer.toneMappingExposure*=1.-.079*r;
+    }
+    mats.Luz.emissiveIntensity=board.materials.Luz.glow*(1.+r*2.5);
+  }
+  function refresh(){
+    atmosphere();
     renderer.shadowMap.needsUpdate=true;
     reflections.reset();
+  }
+  function lighting(){
+    sunny=!sunny;
+    weather.set(false,true);
+    refresh();
     return sunny;
   }
-  lighting();
+  function setRain(on,instant=false){
+    sunny=false;
+    weather.set(on,instant);
+    refresh();
+  }
+  refresh();
   const ray=new T.Raycaster();
   const look=new T.Vector2();
   const stands=stage.getObjectByName('Stands');
@@ -263,9 +297,14 @@ export async function view(canvas, progress) {
   }
   resize();
   let state;
-  function frame(p){
+  function frame(p,seconds=0){
+    const change=weather.advance(seconds);
+    if(change){
+      atmosphere();
+      if(weather.rain.value===0 || weather.rain.value===1)reflections.reset();
+    }
     const key=[camera.aspect,p.x,p.y,p.z,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,canvas.width,canvas.height].join('|');
-    if(key===state&&!renderer.shadowMap.needsUpdate)return;
+    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil,bob,step,reload}=p;
     const hip=1-aim, lower=Math.sin(Math.PI*reload/1.45);
@@ -283,5 +322,5 @@ export async function view(canvas, progress) {
     renderer.render(scene,camera);
   }
   renderer.shadowMap.needsUpdate=true;
-  return {board,shoot,training,frame,resize,lighting,showWeapon};
+  return {board,shoot,training,frame,resize,lighting,showWeapon,setRain};
 }

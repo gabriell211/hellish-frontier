@@ -2,7 +2,7 @@ import * as T from '/node_modules/three/build/three.module.js';
 
 // Render a planar reflection of the same street into the water layer. The
 // reprojection is world-space, so it stays aligned while looking around.
-export function wetRoad(renderer,scene,mat,weapon){
+export function wetRoad(renderer,scene,mat,weapon,weather){
   const target=new T.WebGLRenderTarget(832,480,{type:T.HalfFloatType,depthBuffer:true});
   const mirror=new T.PerspectiveCamera(86,832/480,.03,320);
   const last=new T.Vector3(1000,0,0), heading=new T.Vector3(), facing=new T.Vector3();
@@ -11,6 +11,8 @@ export function wetRoad(renderer,scene,mat,weapon){
   mat.customProgramCacheKey=()=> 'wet-road';
   mat.onBeforeCompile=s=>{
     shader(s);
+    const {rain,time,cover}=weather;
+    Object.assign(s.uniforms,{rain,time,cover});
     s.uniforms.waterImage={value:target.texture};
     s.uniforms.waterMatrix={value:projection};
     s.vertexShader='uniform mat4 waterMatrix; varying vec4 river;\n'+s.vertexShader.replace(
@@ -28,7 +30,26 @@ export function wetRoad(renderer,scene,mat,weapon){
       diffuseColor*=sampledDiffuseColor;
     `).replace('#include <normal_fragment_maps>',
       T.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv','pavers'));
-    s.fragmentShader='uniform sampler2D waterImage; varying vec4 river;\n'+s.fragmentShader.replace(
+    s.fragmentShader=`
+    uniform sampler2D waterImage;
+    uniform sampler2D cover;
+    uniform float time, rain;
+    varying vec4 river;
+    // A temporally staggered impact per patch. Its wave decays to zero before
+    // reaching the perimeter so the grid leaves no seams between impacts.
+    ${weather.paths}
+    vec3 impact(vec2 metres, float scale, float offset){
+      Drop drop=dropAt(floor(metres*scale+offset),scale,offset,0.);
+      if(drop.floorZ>.01 || drop.age>.55)return vec3(0.);
+      float age=drop.age/.55;
+      vec2 delta=(metres-drop.base)*scale;
+      float d=length(delta);
+      float wave=(d-age*(.28+.115*drop.seed.x))*(70.+22.*drop.seed.y);
+      float fade=(1.-smoothstep(.0,.25,d))*smoothstep(.0,.057,age)*(1.-age);
+      float height=cos(wave)*exp(-.022*wave*wave)*fade;
+      return vec3(height*delta/max(.01,d),abs(height));
+    }
+    `+s.fragmentShader.replace(
       '#include <opaque_fragment>',`
         vec2 coords=.5+.5*river.xy/max(.01,river.w);
         float edge=1.-smoothstep(.39,.50,max(abs(coords.x-.5),abs(coords.y-.5)));
@@ -36,12 +57,25 @@ export function wetRoad(renderer,scene,mat,weapon){
         vec3 worldN=inverseTransformDirection(normal,viewMatrix);
         float fr=.13+.69*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.5);
         vec2 samplePt=coords+.023*worldN.xz;
+        vec3 rings=vec3(0.);
+        if(rain>0. && vViewPosition.z<14.){
+          vec2 metres=t*vec2(3.3,-3.3);
+          float sheltered=texture2D(cover,(metres+vec2(8.,7.))/vec2(16.,44.)).r;
+          float openSky=1.-smoothstep(.01,.09,sheltered);
+          float puddle=1.-smoothstep(.12,.46,roughnessFactor);
+          water=mix(water,puddle*edge,rain*.65*openSky);
+          rings=(${weather.waves})*
+            rain*openSky*(1.-smoothstep(6.,14.,length(vViewPosition)));
+          samplePt+=rings.xy*.028;
+          outgoingLight.rgb*=1.-.23*openSky*rain;
+        }
         vec2 d=(1.+roughnessFactor*5.)*vec2(.00074,.00128);
         vec3 bounce=texture2D(waterImage,samplePt).rgb*.36;
         bounce+=.16*(texture2D(waterImage,samplePt+d).rgb+texture2D(waterImage,samplePt-d).rgb
                     +texture2D(waterImage,samplePt+d*vec2(-1.,1.)).rgb
                     +texture2D(waterImage,samplePt+d*vec2(1.,-1.)).rgb);
         outgoingLight=mix(outgoingLight,bounce,fr*water);
+        outgoingLight+=rings.z*vec3(.18,.2,.244)*(.024+water*.79);
         #include <opaque_fragment>
       `);
   };

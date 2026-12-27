@@ -34,6 +34,31 @@ def material(m):
     return spec
 
 
+def timber_uv(uv, indices, points, face_axis):
+    """Orient grain along the long axis of each connected rail, plank or stile."""
+    n = int(indices.max())+1
+    labels = np.arange(n)
+    while True:
+        before = labels.copy()
+        np.minimum.at(labels,indices,labels[indices].min(axis=1)[:,None])
+        labels = labels[labels]
+        if np.array_equal(labels,before):
+            break
+    _, component = np.unique(labels[indices[:,0]],return_inverse=True)
+    origin = np.full((component.max()+1,3),np.inf)
+    extent = -origin.copy()
+    np.minimum.at(origin,component,points.min(axis=1))
+    np.maximum.at(extent,component,points.max(axis=1))
+    span = extent-origin
+    # Box UVs on end grain stay in their original projection.
+    axis = span.argmax(axis=1)[component]
+    horizontal = (axis!=2)&(face_axis!=axis)&(face_axis!=2)
+    uv[horizontal] = uv[horizontal,:,::-1]
+    # Each piece is sawn from a different length of the stock.
+    shift = np.random.default_rng(4318).random((len(span),1,2))
+    uv += shift[component]
+
+
 def bake(name,fn):
     fn()
     bpy.context.view_layer.update()
@@ -68,6 +93,8 @@ def bake(name,fn):
             leaf=np.array(BLADE_UV[me.materials[0].name],dtype='<f4')
             assert len(leaf)==len(me.vertices)
             uv[:]=leaf[idx]
+        if me.materials[0].name in ('PortaAzul','PortaCedro'):
+            timber_uv(uv,idx,points,a)
         if name=='Hills':
             t=np.arctan2(points[:,:,0],points[:,:,1])
             t=np.where(t>np.pi-.005,-np.pi,t)

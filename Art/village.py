@@ -9,6 +9,7 @@ from math import ceil, cos, hypot, pi, sin, sqrt, tau
 from random import Random
 
 import bpy
+import joinery
 from mathutils import Vector
 
 
@@ -178,29 +179,6 @@ class Mason:
                 self.emit('Bot_Oliva',[(a,b,c+.0014) for a,b,c in mid],
                           [(k,k+2,k+3,k+1) for k in range(0,14,2)])
 
-    def door_furniture(self, x, sill, sign, w, ornate):
-        cx = x+sign*.091
-        h = sill+1.091
-        # Punched escutcheon, lock, bosses and a bowed pull handle.
-        self.box('Ferro',cx,-.226,h,.068,.054,.237)
-        for delta in (-1,1):
-            zz = h+.095*delta
-            self.rod('Ferro',(cx,-.232,zz),(cx,-.257,zz),.046,10)
-            self.rod('Ouro',(cx,-.256,zz),(cx,-.268,zz),.028,9,.019)
-        self.curve('Ouro',[(cx+sign*.029*sin(t*pi),-.255-.056*sin(pi*t),h+.095*cos(pi*t))
-                           for t in (0,.127,.246,.5,.754,.873,1)],.012,7)
-        self.rod('Ouro',(cx,-.232,h-.186),(cx,-.246,h-.186),.028,10)
-        self.rod('Vidro',(cx,-.246,h-.186),(cx,-.249,h-.186),.008,6)
-        self.box('Vidro',cx,-.247,h-.196,.009,.004,.023)
-        end = x+sign*(w*.5-.047)
-        for alt in (.236,1.883):
-            zz = sill+alt
-            self.rod('Ferro',(end,-.235,zz-.052),(end,-.235,zz+.052),.017,6)
-            self.box('Ferro',end-sign*.092,-.233,zz,.209,.014,.038)
-            if ornate:
-                for i in (.047,.172):
-                    self.rod('Ouro',(end-sign*i,-.237,zz),(end-sign*i,-.246,zz),.009,6,.006)
-
     def shutter(self, x, y, sill, w, height, timber, ornate):
         """Single shutter leaf with individual louvers and a raised lower panel."""
         box = self.box
@@ -246,17 +224,7 @@ class Mason:
         for k in (-.34,0,.34):
             rod(timber,(x,-.159,top),(x+w*k,-.159,top+rise*sqrt(1-4*k*k)),.014,4)
         if door:
-            for sign in (-1,1):
-                cx = x+sign*w*.25
-                box(timber,cx,-.156,z,w*.5-.014,.066,h-.033)
-                for row in range(3):
-                    cz = sill+h*(row+.5)/3
-                    for dz in (-1,1):
-                        box(timber,cx,-.205,cz+dz*(h/6-.065),w*.5-.077,.052,.091)
-                        box(timber,cx+dz*(w*.25-.061),-.205,cz,.059,.052,h/3-.09)
-                    box(timber,cx,-.203,cz,w*.5-.24,.049,h/3-.263)
-                self.door_furniture(x,sill,sign,w,ornate)
-                box('Ferro',cx,-.204,sill+.08,w*.48,.035,.123)
+            joinery.entrance(self,x,sill,w,h,timber,ornate)
         else:
             if opened:
                 for delta in (-w*.25,0,w*.25):
@@ -788,4 +756,16 @@ def build():
         m.house(*house)
     m.church()
     m.lines()
+    # Garden walls close the sightlines down the narrow passages between houses.
+    for side, station in ((-1,7.83),(-1,16.05),(-1,24.14),(1,9.92),(1,17.35),(1,25.95)):
+        m.frame(8.35*side,station,-side)
+        m.box('Cal',0,.19,1.65,3.6,.38,3.34)
+        m.box('Pedra',0,-.027,.217,3.6,.11,.45)
+        m.box('Barro',0,.12,3.36,3.65,.65,.14,slope=.14)
+        m.box('Ferro',0,-.008,1.22,1.31,.054,2.44)
+        for j in range(9):
+            m.box('PortaCedro',.142*(j-4),-.057,1.194,.138,.06,2.39)
+        for h in (.22,1.81,2.18):
+            m.box('Ferro',0,-.094,h,1.27,.025,.056)
+        m.sconce(0,2.94)
     m.finish()

@@ -5,6 +5,16 @@ from html import escape
 import sys
 
 views = [
+    ('Porta','Porta azul','Pintura gasta, painéis de madeira e aldravas'),
+    ('Tronco','Coqueiro da picape','Relevo dos anéis e líquens'),
+    ('Chuva','Pancada de chuva','Rajadas de vento e névoa na rua'),
+    ('Gotas','Impactos na água','Reflexos e ondulações nas poças'),
+    ('Capo','Capô da picape','Gotas no metal e na pintura descascada'),
+    ('Respingos','Junto aos caixotes','A água atinge as tampas e as pedras'),
+    ('Temporal','Beiral da casa azul','Sombra e chuva junto à sacada'),
+    ('Cedro','Porta de cedro','Veios, almofadas e dobradiças'),
+    ('Raizes','Pé do coqueiro','Raízes e fibras junto às pedras'),
+    ('Casca','Casca do coqueiro','Cicatrizes das folhas antigas'),
     ('Campo','Campo de treino','Céu nublado · 6 alvos'),
     ('Entardecer','Fim de tarde','A mesma câmera, com sol baixo'),
     ('Vila','Rua da igreja','Entrada · modo de exploração'),

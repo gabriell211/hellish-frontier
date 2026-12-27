@@ -49,6 +49,7 @@ private:
     float StepPhase = 0.f;
     float FlashLeft = 0.f;
     void ToggleExplore();
+    void ToggleRain();
     bool bExploring = false;
     bool bTrigger = false;
     bool bWantsAim = false;
