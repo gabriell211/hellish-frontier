@@ -81,6 +81,7 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("HFFire", IE_Pressed, this, &AHFCharacter::StartFire);
     Input->BindAction("HFFire", IE_Released, this, &AHFCharacter::EndFire);
     Input->BindAction("HFReload", IE_Pressed, this, &AHFCharacter::BeginReload);
+    Input->BindAction("HFExplore", IE_Pressed, this, &AHFCharacter::ToggleExplore);
     Input->BindAction("HFRetry", IE_Pressed, this, &AHFCharacter::RestartRun);
 }
 
@@ -93,8 +94,28 @@ void AHFCharacter::FindPlates()
     ScanDelay = 1.f;
 }
 
+void AHFCharacter::ToggleExplore()
+{
+    bExploring = !bExploring;
+    Carbine->SetVisibility(!bExploring);
+    FlashLeft = 0.f;
+    Flash->SetVisibility(false);
+    bTrigger = bWantsAim = false;
+    Drill.Reset(Plates.Num());
+    TArray<AActor*> Targets;
+    UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("HFStands"), Targets);
+    for (AActor* Plate : Plates) Targets.Add(Plate);
+    for (AActor* Target : Targets)
+    {
+        if (!IsValid(Target)) continue;
+        Target->SetActorHiddenInGame(bExploring);
+        Target->SetActorEnableCollision(!bExploring);
+    }
+}
+
 void AHFCharacter::RestartRun()
 {
+    if (bExploring) ToggleExplore();
     for (AActor* Plate : Plates)
     {
         if (!IsValid(Plate)) continue;
@@ -121,14 +142,14 @@ void AHFCharacter::CompleteRun()
 void AHFCharacter::Forward(float Value)
 {
     if (Drill.Finished() || FMath::IsNearlyZero(Value)) return;
-    Drill.Start();
+    if (!bExploring) Drill.Start();
     AddMovementInput(GetActorForwardVector(), Value);
 }
 
 void AHFCharacter::Strafe(float Value)
 {
     if (Drill.Finished() || FMath::IsNearlyZero(Value)) return;
-    Drill.Start();
+    if (!bExploring) Drill.Start();
     AddMovementInput(GetActorRightVector(), Value);
 }
 
@@ -145,7 +166,7 @@ void AHFCharacter::Look(float Value)
 void AHFCharacter::StartJump()
 {
     if (Drill.Finished()) return;
-    Drill.Start();
+    if (!bExploring) Drill.Start();
     Jump();
 }
 
@@ -158,6 +179,7 @@ void AHFCharacter::EndFire() { bTrigger = false; }
 
 void AHFCharacter::StartFire()
 {
+    if (bExploring) return;
     bTrigger = true;
     FireShot();
 }

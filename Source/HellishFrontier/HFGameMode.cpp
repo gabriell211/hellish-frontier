@@ -44,6 +44,7 @@ namespace
         Part->SetCollisionProfileName(bSolid ? FName(TEXT("BlockAll")) : FName(TEXT("NoCollision")));
         Part->SetGenerateOverlapEvents(false);
         if (bPlate) Part->GetOwner()->Tags.Add(TEXT("HFPlate"));
+        if (Name == TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
         Part->RegisterComponent();
     }
 
@@ -63,21 +64,22 @@ namespace
         auto* Sky = MakePart<USkyAtmosphereComponent>(World);
         Sky->RegisterComponent();
         auto* Sun = MakePart<UDirectionalLightComponent>(
-            World,FVector(0,0,3000),FRotator(-24,162,0));
+            World,FVector(0,0,3000),FRotator(-47,153,0));
         Sun->SetMobility(EComponentMobility::Movable);
         Sun->SetAtmosphereSunLight(true);
-        Sun->SetIntensity(38000.f);
-        Sun->SetLightColor(FLinearColor(1.f,.819f,.577f));
+        Sun->SetIntensity(9500.f);
+        Sun->SetLightSourceAngle(5.f);
+        Sun->SetLightColor(FLinearColor(1.f,.962f,.895f));
         Sun->RegisterComponent();
         auto* Fog = MakePart<UExponentialHeightFogComponent>(World);
-        Fog->SetFogDensity(.035f);
+        Fog->SetFogDensity(.018f);
         Fog->SetStartDistance(850.f);
         Fog->SetVolumetricFog(true);
         Fog->RegisterComponent();
         auto* Fill = MakePart<USkyLightComponent>(World,FVector(0,0,1800));
         Fill->SetMobility(EComponentMobility::Movable);
         Fill->SetRealTimeCapture(true);
-        Fill->SetIntensity(1.12f);
+        Fill->SetIntensity(1.62f);
         Fill->RegisterComponent();
     }
 }
@@ -102,6 +104,7 @@ void AHFGameMode::StartPlay()
     UWorld* World = GetWorld();
     Place(World,TEXT("Village"),true);
     Place(World,TEXT("Pickup"),true);
+    Place(World,TEXT("Stands"),true);
     Place(World,TEXT("Hills"),false);
     Place(World,TEXT("Palms"),false);
     for (int32 Side : {-1,1})

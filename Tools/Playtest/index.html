@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hellish Frontier • Serra do Sino</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="field" aria-label="Campo de tiro em primeira pessoa"></canvas>
+<div class="shade"></div>
+<main id="intro">
+  <div class="mast">
+    <svg viewBox="0 0 58 44" fill="currentColor" aria-hidden="true"><path d="M0 6 23 12 29 0 35 12 58 6 52 15 38 19 48 34 29 43 10 34 20 19 6 15ZM29 12 18 31 29 36 40 31ZM29 20 34 30 29 32 24 30Z" fill-rule="evenodd"/></svg>
+    <span>CAMPO DE TREINO</span>
+  </div>
+  <div class="tools">
+    <button id="light" aria-label="Alternar luz do dia e pôr do sol" title="Iluminação (L)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg></button>
+    <button id="sound" aria-label="Desativar som" title="Som"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="on" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+    <button id="full" aria-label="Alternar tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+  </div>
+  <section class="launch">
+    <div class="loc"><b></b>SERRA DO SINO <em> // </em> BRASIL</div>
+    <h1>HELLISH<br><span>FRONTIER</span></h1>
+    <p id="brief">Acerte os seis alvos contra o relógio.</p>
+    <button id="start" disabled><span>PREPARANDO O CAMPO</span><svg viewBox="0 0 33 25" fill="currentColor"><path d="M2 3h6l8 9-8 10H2l8-10ZM14 3h6l8 9-8 10h-6l8-10Z"/></svg></button>
+    <div id="progress"></div>
+    <button id="tour" hidden>EXPLORAR A VILA &nbsp; ↗</button>
+  </section>
+  <footer>
+    <div class="keys"><span><kbd>WASD</kbd> Mover</span><span><kbd>SHIFT</kbd> Correr</span><span><kbd>ESPAÇO</kbd> Pular</span>
+    <span><svg viewBox="0 0 17 23"><rect x="2" y="1" width="13" height="20" rx="6" fill="none" stroke="currentColor"/><path d="M3 6q0-4 5-4v7H3z"/></svg> Atirar</span>
+    <span><svg viewBox="0 0 17 23"><rect x="2" y="1" width="13" height="20" rx="6" fill="none" stroke="currentColor"/><path d="M14 6q0-4-5-4v7h5z"/></svg> Mirar</span>
+    <span><kbd>R</kbd> Recarregar</span><span><kbd>F</kbd> Reiniciar</span><span><kbd>H</kbd> Explorar</span></div>
+    <div class="mobile">Arraste para mirar • Use o controle à esquerda para andar</div>
+    <aside>PRÉVIA 3D <b>/</b> 0.1</aside>
+  </footer>
+</main>
+<div id="hud" hidden>
+  <div class="hudleft"><div>ALVOS <strong id="count"></strong></div><div id="bars"></div></div>
+  <div class="hudright"><span>TEMPO<strong id="timer"></strong></span><span>PRECISÃO<strong id="pct"></strong></span></div>
+  <div id="ammo"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="feedback"></div>
+  <button id="pause" class="mobile" aria-label="Pausar">Ⅱ</button>
+  <div class="mobile" id="joy"><div></div></div>
+  <div class="mobile" id="actions"><button id="zoom">MIRA</button><button id="fire">TIRO</button><button id="mag">R</button></div>
+  <div id="caption">ESC &nbsp; PAUSAR</div>
+</div>
+<noscript>Ative JavaScript para iniciar o treino.</noscript>
+<script type="module" src="play.js"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@ void AHFHUD::DrawHUD()
 {
     Super::DrawHUD();
     const AHFCharacter* Soldier = Cast<AHFCharacter>(GetOwningPawn());
-    if (!Soldier || !Canvas || !GEngine) return;
+    if (!Soldier || Soldier->IsExploring() || !Canvas || !GEngine) return;
 
     const FHFDrill& Game = Soldier->GetDrill();
     const float ScaleUI = FMath::Min(Canvas->ClipX / 1280.f, Canvas->ClipY / 720.f);
@@ -94,7 +94,7 @@ void AHFHUD::DrawHUD()
         Box(X - 408, Height - 115, 816, 83, Panel);
         Label(FString::Printf(TEXT("Acerte as %d placas. Mova-se ou atire para começar."),
             Game.TargetCount), X, Height - 101, 19, Amber, 0.5f);
-        Label(TEXT("WASD  mover     Shift  correr     Espaço  pular     Mouse  atirar e mirar     R  recarregar     F  reiniciar"),
+        Label(TEXT("WASD  mover     Shift  correr     Espaço  pular     Mouse  atirar e mirar     R  recarregar     F  reiniciar     H  explorar"),
             X, Height - 67, 15, Paper, 0.5f);
     }
 

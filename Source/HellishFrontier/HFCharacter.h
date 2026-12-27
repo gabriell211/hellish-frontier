@@ -21,6 +21,7 @@ public:
 
     const FHFDrill& GetDrill() const { return Drill; }
     float GetAimAlpha() const { return AimAlpha; }
+    bool IsExploring() const { return bExploring; }
     float GetRecoil() const { return Recoil; }
 
 protected:
@@ -47,6 +48,8 @@ private:
     float Recoil = 0.f;
     float StepPhase = 0.f;
     float FlashLeft = 0.f;
+    void ToggleExplore();
+    bool bExploring = false;
     bool bTrigger = false;
     bool bWantsAim = false;
     bool bWantsSprint = false;

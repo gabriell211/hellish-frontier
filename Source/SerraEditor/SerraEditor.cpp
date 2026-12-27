@@ -70,6 +70,16 @@ static UTexture2D* LoadMap(const FString& Key, const bool bNormal)
     Image.ChangeFormat(ERawImageFormat::BGRA8, Image.GammaSpace);
     Tex->Source.Init(Image.SizeX, Image.SizeY, 1, 1, TSF_BGRA8, Image.RawData.GetData());
     Tex->SRGB = !bNormal;
+    if (Key == TEXT("Cal"))
+    {
+        Tex->AddressX = TA_Mirror;
+        Tex->AddressY = TA_Mirror;
+    }
+    if (Key == TEXT("Nuvem"))
+    {
+        Tex->AddressX = TA_Clamp;
+        Tex->AddressY = TA_Clamp;
+    }
     Tex->CompressionSettings = bNormal ? TC_Normalmap : TC_Default;
     Tex->PostEditChange();
     return Save(Tex) ? Tex : nullptr;
@@ -101,7 +111,7 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
     const FString Tile = Spec->GetStringField(TEXT("surface"));
     if (Name == TEXT("Vista"))
     {
-        UTexture2D* Sky = LoadMap(TEXT("Mantiqueira"), false);
+        UTexture2D* Sky = LoadMap(TEXT("Nuvem"), false);
         if (!Sky) return nullptr;
         Mat->SetShadingModel(MSM_Unlit);
         Mat->TwoSided = true;
@@ -110,7 +120,7 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         Image->SamplerType = SAMPLERTYPE_Color;
         auto* Sunlight = Node<UMaterialExpressionMultiply>(Mat,-380,10);
         Sunlight->A.Connect(0,Image);
-        Sunlight->ConstB = 6400.f;
+        Sunlight->ConstB = 4800.f;
         Data->EmissiveColor.Connect(0,Sunlight);
     }
     else if (Tile.IsEmpty())
@@ -119,6 +129,13 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         Rough->R = Spec->GetNumberField(TEXT("rough"));
         Data->Roughness.Connect(0,Rough);
         Data->BaseColor.Connect(0,Color);
+        if (Name == TEXT("Parabrisa"))
+        {
+            Mat->BlendMode = BLEND_Translucent;
+            auto* Glass = Node<UMaterialExpressionConstant>(Mat,-230,390);
+            Glass->R = .4f;
+            Data->Opacity.Connect(0,Glass);
+        }
     }
     else
     {
@@ -133,7 +150,20 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
         Normal->Texture = Maps[N];
         Normal->SamplerType = SAMPLERTYPE_Normal;
         auto* Tint = Node<UMaterialExpressionMultiply>(Mat,-350,-110);
-        Tint->A.Connect(0,Diffuse);
+        if (Tile == TEXT("Reboco"))
+        {
+            const FString LimeKey = TEXT("Cal");
+            if (!Maps.Contains(LimeKey)) Maps.Add(LimeKey,LoadMap(LimeKey,false));
+            if (!Maps[LimeKey]) return nullptr;
+            auto* Paint = Node<UMaterialExpressionTextureSample>(Mat,-1160,-200);
+            Paint->Texture = Maps[LimeKey];
+            Paint->SamplerType = SAMPLERTYPE_Color;
+            Tint->A.Connect(0,Paint);
+        }
+        else
+        {
+            Tint->A.Connect(0,Diffuse);
+        }
         Tint->B.Connect(0,Color);
         auto* AO = Node<UMaterialExpressionVertexColor>(Mat,-400,-520);
         auto* Weather = Node<UMaterialExpressionMultiply>(Mat,-140,-230);
@@ -269,8 +299,14 @@ public:
     virtual void StartupModule() override
     {
         if (!GIsEditor || IsRunningCommandlet()) return;
-        if (Serra::Import()) UE_LOG(LogSerra, Display, TEXT("Serra assets ready"));
-        else UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/"));
+        if (Serra::Import())
+        {
+            UE_LOG(LogSerra, Display, TEXT("Serra assets ready"));
+        }
+        else
+        {
+            UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/"));
+        }
     }
 };
 IMPLEMENT_MODULE(FSerraEditorModule, SerraEditor)
