@@ -1,4 +1,5 @@
 #include "HFWeather.h"
+#include "HFAudio.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/AudioComponent.h"
@@ -53,14 +54,52 @@ void AHFWeather::SetAtmosphere(UDirectionalLightComponent* Key,
     Fog = Mist;
 }
 
+FString AHFWeather::Describe() const
+{
+    static const TCHAR* Modes[] = {
+        TEXT("Nublado"),TEXT("Dia"),TEXT("Entardecer"),TEXT("Noite"),
+        TEXT("Neblina"),TEXT("Tempestade"),TEXT("Ciclo automático")
+    };
+    return FString(Modes[SkyMode]) + ((bRaining && SkyMode!=5) ? TEXT(" + chuva") : TEXT(""));
+}
+
 void AHFWeather::ToggleRain()
 {
-    if (!bPrepared) PrepareRain();
+    if (!bPrepared) PrepareSurfaces();
     bRaining = !bRaining;
+    if (SkyMode==5) SkyMode=0;
+    Lightning = ThunderLeft = 0.f;
+    if (bRaining && Paths.IsEmpty()) PrepareRain();
+    UpdateAtmosphere();
     SetActorTickEnabled(true);
 }
 
-void AHFWeather::PrepareRain()
+void AHFWeather::NextSky()
+{
+    if (!bPrepared) PrepareSurfaces();
+    SkyMode=(SkyMode+1)%7;
+    bRaining = SkyMode==5;
+    Cycle = Lightning = ThunderLeft = 0.f;
+    NextBolt = 2.2f;
+    if (bRaining && Paths.IsEmpty()) PrepareRain();
+    UpdateAtmosphere();
+    SetActorTickEnabled(true);
+}
+
+void AHFWeather::ChangeStage(int32 Stage)
+{
+    if (Stage==Area) return;
+    Area=Stage;
+    Rain->ClearInstances();
+    Paths.Reset();
+    Poses.Reset();
+    Splashes.Reset();
+    NextSplash=0;
+    if (bRaining) PrepareRain();
+    if (bPrepared) UpdateAtmosphere();
+}
+
+void AHFWeather::PrepareSurfaces()
 {
     bPrepared = true;
     UWorld* World = GetWorld();
@@ -86,22 +125,29 @@ void AHFWeather::PrepareRain()
                 Instance = UMaterialInstanceDynamic::Create(Parent,this);
                 if (!Instance) continue;
                 Surfaces.Add(Instance);
+                if (Parent->GetFName()==TEXT("M_Vista")) Skyline=Instance;
             }
             Part->SetMaterial(Slot,Instance);
         }
     }
-    auto* Material = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V02/M_Rain.M_Rain"));
+}
+
+void AHFWeather::PrepareRain()
+{
+    if (Area==6) return; // fully sheltered workshop
+    UWorld* World=GetWorld();
+    auto* Material = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_Rain.M_Rain"));
     if (!Material || !Rain->GetStaticMesh())
     {
         UE_LOG(LogTemp,Warning,TEXT("Serra: falta o material de chuva ou a malha básica."));
         return;
     }
-    Water = Rain->CreateDynamicMaterialInstance(0,Material);
+    if (!Water) Water = Rain->CreateDynamicMaterialInstance(0,Material);
     if (!Water) return;
 
     // Trace once from open sky down the actual wind vector. The furthest point
     // of each streak stops at its roof, truck, wall or street, even under eaves.
-    // Static scenery spans X=-578..3440, Y=-510..510 in UE centimetres.
+    // The firing lane extends past 100 metres. Other zones fit in 50 metres.
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HFRainCover),true);
     if (APawn* Player = UGameplayStatics::GetPlayerPawn(World,0)) Query.AddIgnoredActor(Player);
     // Targets and stands can disappear midway through a run. Only trace
@@ -112,7 +158,9 @@ void AHFWeather::PrepareRain()
         UGameplayStatics::GetAllActorsWithTag(World,Tag,Temporary);
         for (AActor* Actor : Temporary) Query.AddIgnoredActor(Actor);
     }
-    constexpr int32 Count = 4200;
+    const bool bRange = Area==1 || Area==4;
+    const float FarEdge = bRange ? 11000.f : (Area==3 ? 5600.f : 3550.f);
+    const int32 Count = bRange ? 7200 : 4200;
     constexpr int32 BeadCount = 2304;
     Paths.Reserve(Count);
     Poses.Reserve(Count+BeadCount);
@@ -120,7 +168,7 @@ void AHFWeather::PrepareRain()
     const FQuat Rotation = FQuat::FindBetweenNormals(FVector::UpVector,-FallDirection);
     for (int32 Index=0; Index<Count; ++Index)
     {
-        const FVector Roof(Stream.FRandRange(-800.f,3550.f),Stream.FRandRange(-820.f,585.f),1250.);
+        const FVector Roof(Stream.FRandRange(-800.f,FarEdge),Stream.FRandRange(-965.f,725.f),1250.);
         // Continue below Z=0 because the road surface is a millimetre lower.
         const FVector Floor = Roof - FallDirection * ((Roof.Z + 12.) / FallDirection.Z);
         FHitResult Impact;
@@ -194,26 +242,44 @@ void AHFWeather::UpdateSplashes(float DeltaSeconds, float Gravity)
 
 void AHFWeather::UpdateAtmosphere()
 {
-    // Zero strength is the original scene just after a shower.
+    // The sun, soft fill and HDR horizon follow the same daylight curve.
+    const bool bCycle=SkyMode==6;
+    const float Solar=bCycle ? FMath::Cos(Cycle) : 1.f;
+    const float Day=bCycle ? FMath::SmoothStep(-.18f,.31f,Solar) : (SkyMode==3 ? 0.f : 1.f);
+    const float Gold=bCycle ? FMath::Max(0.f,1.f-FMath::Abs(Solar)*3.f) : (SkyMode==2 ? 1.f : 0.f);
+    const float Clear=(bCycle || SkyMode==1 || SkyMode==2 || SkyMode==3) ? 1.f-Strength : 0.f;
+    const float Mist=SkyMode==4 ? 1.f : 0.f;
+    const float Flash=Lightning*Lightning;
+    const float SunPower = (75.f + Day*(9425.f+Clear*11500.f))*(1.f-.71f*Strength)
+        *(1.f-.73f*Gold)*(1.f-.84f*Mist);
+    const FLinearColor Tint(.48f+.52f*Day,.595f+.367f*Day-.39f*Gold,.895f-.63f*Gold);
     if (Sun)
     {
-        Sun->SetIntensity(FMath::Lerp(9500.f,2900.f,Strength));
-        Sun->SetLightSourceAngle(FMath::Lerp(5.f,12.f,Strength));
-        Sun->SetLightColor(FLinearColor(1.f-.23f*Strength,.962f-.096f*Strength,
-            .895f+.105f*Strength));
+        const float Altitude = bCycle ? 13.f+48.f*FMath::Abs(Solar) : 47.f-35.f*Gold;
+        Sun->SetWorldRotation(FRotator(-Altitude,153.f+(bCycle?Cycle*180.f/UE_PI:0.f),0));
+        Sun->SetIntensity(SunPower+Flash*15600.f);
+        Sun->SetLightSourceAngle(5.f+7.f*Strength+4.f*Mist);
+        Sun->SetLightColor(Tint*(1.f-.43f*Strength)+FLinearColor(.28f,.38f,.49f)*Strength);
     }
-    if (Skylight) Skylight->SetIntensity(FMath::Lerp(1.62f,1.18f,Strength));
+    if (Skylight) Skylight->SetIntensity((1.62f-.44f*Strength)*(.42f+.58f*Day));
     if (Fog)
     {
-        Fog->SetFogDensity(FMath::Lerp(.018f,.054f,Strength));
-        Fog->SetStartDistance(FMath::Lerp(850.f,160.f,Strength));
+        Fog->SetFogDensity(.018f+.039f*Strength+.102f*Mist);
+        Fog->SetStartDistance(850.f-690.f*Strength-750.f*Mist+690.f*Mist*Strength);
+    }
+    if (Skyline)
+    {
+        Skyline->SetScalarParameterValue(TEXT("ClearSky"),Clear);
+        Skyline->SetVectorParameterValue(TEXT("SkyTint"),
+            FLinearColor(.39f+.61f*Day, .51f+.49f*Day-.38f*Gold, 1.f-.66f*Gold)
+            *((.012f+.988f*Day)*(1.f-.53f*Gold)+1.7f*Flash));
     }
     for (UMaterialInstanceDynamic* Surface : Surfaces)
         Surface->SetScalarParameterValue(RainStrength,Strength);
     if (Water)
     {
         Water->SetScalarParameterValue(RainStrength,Strength);
-        Rain->SetVisibility(Strength>0.f);
+        Rain->SetVisibility(Strength>0.f && Area!=6);
     }
 }
 
@@ -247,7 +313,7 @@ void AHFWeather::UpdateRainSound()
     if (Available<Bytes)
     {
         float NearHood = 0.f, Pan = 0.f;
-        if (const APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(),0))
+        if (const APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(),0); Player && (Area==0 || Area==5))
         {
             const FVector Direction = FVector(940.,-334.,110.) - Player->GetPawnViewLocation();
             NearHood = 1.f - FMath::SmoothStep(90.f,490.f,static_cast<float>(Direction.Size()));
@@ -262,7 +328,7 @@ void AHFWeather::UpdateRainSound()
             StreamedRain->QueueAudio(reinterpret_cast<uint8*>(Block),Bytes);
         }
     }
-    Ambience->SetVolumeMultiplier(Strength*.87f);
+    Ambience->SetVolumeMultiplier(Strength*(Area==6 ? .22f : .87f));
     if (bStarting) Ambience->Play();
 }
 
@@ -271,16 +337,35 @@ void AHFWeather::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     const float Previous = Strength;
     Strength = FMath::FInterpConstantTo(Strength,bRaining ? 1.f : 0.f,DeltaSeconds,.63f);
-    if (Previous != Strength) UpdateAtmosphere();
-    UpdateRainSound();
+    if (SkyMode==6) Cycle=FMath::Fmod(Cycle+DeltaSeconds*2.f*UE_PI/120.f,2.f*UE_PI);
+    const float OldFlash=Lightning;
+    if (SkyMode==5)
+    {
+        // One short light pulse, then thunder delayed by distance.
+        Lightning=FMath::Max(0.f,Lightning-DeltaSeconds*3.9f);
+        NextBolt-=DeltaSeconds;
+        if (NextBolt<=0.f)
+        {
+            Lightning=1.f;
+            NextBolt=SprayRandom.FRandRange(8.f,15.f);
+            ThunderLeft=SprayRandom.FRandRange(.82f,2.3f);
+        }
+        if (ThunderLeft>0.f && (ThunderLeft-=DeltaSeconds)<=0.f)
+            HFAudio::Play(this,HFAudio::ECue::Thunder,Area==6 ? .26f : .54f);
+    }
+    if (Previous!=Strength || SkyMode==6 || OldFlash!=Lightning) UpdateAtmosphere();
+    if (Strength>0.f || StreamedRain) UpdateRainSound();
     if (!bRaining && Strength == 0.f)
     {
-        for (int32 Index=0; Index<Splashes.Num(); ++Index)
+        if (Previous>0.f)
         {
-            Splashes[Index].Lifetime = 0.f;
-            Poses[Paths.Num()+Index] = HiddenBead;
+            for (int32 Index=0; Index<Splashes.Num(); ++Index)
+            {
+                Splashes[Index].Lifetime = 0.f;
+                Poses[Paths.Num()+Index] = HiddenBead;
+            }
         }
-        SetActorTickEnabled(false);
+        if (SkyMode!=6) SetActorTickEnabled(false);
         return;
     }
 

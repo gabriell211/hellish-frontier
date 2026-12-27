@@ -131,7 +131,7 @@ export function coatedGlass(weapon,sky){
     uniforms.cloudy.value=sunny?0:1;
     uniforms.heading.value=p.yaw;uniforms.tilt.value=p.pitch;
     uniforms.opacity.value=.99*(1.-p.aim);
-    lens.visible=p.aim<.995;
+    lens.visible=p.aim<.995 && p.gun!==1;
   };
 }
 

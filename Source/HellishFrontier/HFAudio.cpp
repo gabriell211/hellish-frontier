@@ -19,7 +19,7 @@ namespace HFAudio
                 (uint32(Data[2]) << 16) | (uint32(Data[3]) << 24);
         }
 
-        // Only accept the fixed mono PCM16 layout written by Art/effects.py.
+        // Only accept the fixed mono PCM16 layout shared by the effects and the instructor.
         bool ValidClip(const TArray<uint8>& Bytes)
         {
             if (Bytes.Num() <= HeaderBytes || Bytes.Num() % 2 != 0) return false;
@@ -50,23 +50,33 @@ namespace HFAudio
 
         const TArray<uint8>& Clip(ECue Cue)
         {
-            static const TArray<uint8> Shot = ReadClip(TEXT("Shot.wav"));
-            static const TArray<uint8> Hit = ReadClip(TEXT("Hit.wav"));
-            static const TArray<uint8> Reload = ReadClip(TEXT("Reload.wav"));
-            return Cue == ECue::Shot ? Shot : (Cue == ECue::Hit ? Hit : Reload);
+            static const TArray<uint8> Library[] = {
+                ReadClip(TEXT("Shot.wav")), ReadClip(TEXT("Hit.wav")), ReadClip(TEXT("Reload.wav")),
+                ReadClip(TEXT("Thunder.wav")), ReadClip(TEXT("Clear.wav")), ReadClip(TEXT("Final.wav")),
+                ReadClip(TEXT("Retry.wav")), ReadClip(TEXT("Brief0.wav")), ReadClip(TEXT("Brief1.wav")),
+                ReadClip(TEXT("Brief2.wav")), ReadClip(TEXT("Brief3.wav")), ReadClip(TEXT("Brief4.wav")),
+                ReadClip(TEXT("Brief5.wav")), ReadClip(TEXT("Brief6.wav")),
+                ReadClip(TEXT("Shot07.wav")), ReadClip(TEXT("Shot09.wav")), ReadClip(TEXT("Shot12.wav")),
+                ReadClip(TEXT("StepStone1.wav")), ReadClip(TEXT("StepStone2.wav")),
+                ReadClip(TEXT("StepWet1.wav")), ReadClip(TEXT("StepWet2.wav")),
+                ReadClip(TEXT("StepWood1.wav")), ReadClip(TEXT("StepWood2.wav")),
+                ReadClip(TEXT("StepDirt1.wav")), ReadClip(TEXT("StepDirt2.wav")), ReadClip(TEXT("Slide.wav"))
+            };
+            static_assert(UE_ARRAY_COUNT(Library) == static_cast<int32>(ECue::Count));
+            return Library[static_cast<int32>(Cue)];
         }
     }
 
     void Preload()
     {
-        // All three clips are cached on the first call, before the first input.
+        // All clips are cached on the first call, before the first input.
         Clip(ECue::Shot);
     }
 
-    void Play(const UObject* WorldContext, ECue Cue)
+    UAudioComponent* Play(const UObject* WorldContext, ECue Cue, float Volume, float Pitch)
     {
         const TArray<uint8>& Bytes = Clip(Cue);
-        if (Bytes.IsEmpty()) return;
+        if (Bytes.IsEmpty() || Volume<=0.f || Pitch<=0.f) return nullptr;
 
         // A separate FIFO per voice lets rapid shots and impacts overlap.
         const int32 Count = Bytes.Num() - HeaderBytes;
@@ -77,11 +87,11 @@ namespace HFAudio
         Voice->Duration = Seconds;
         Voice->bLooping = false;
         Voice->QueueAudio(Bytes.GetData() + HeaderBytes, Count);
-        const float Volume = Cue == ECue::Reload ? .44f : .65f;
         UAudioComponent* Playing = UGameplayStatics::SpawnSound2D(
-            WorldContext, Voice, Volume, 1.f, 0.f, nullptr, false, true);
+            WorldContext, Voice, Volume, Pitch, 0.f, nullptr, false, true);
         // A procedural stream may return silence forever after draining its FIFO.
         // The component is auto-destroyed when this scheduled stop completes.
-        if (Playing) Playing->StopDelayed(Seconds + .05f);
+        if (Playing) Playing->StopDelayed(Seconds/Pitch + .05f);
+        return Playing;
     }
 }

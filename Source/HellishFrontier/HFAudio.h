@@ -1,11 +1,18 @@
 #pragma once
 
 class UObject;
+class UAudioComponent;
 
 namespace HFAudio
 {
-    enum class ECue { Shot, Hit, Reload };
+    enum class ECue
+    {
+        Shot, Hit, Reload, Thunder, Clear, Final, Retry,
+        Brief0, Brief1, Brief2, Brief3, Brief4, Brief5, Brief6,
+        Shot07, Shot09, Shot12, StepStone1, StepStone2, StepWet1, StepWet2,
+        StepWood1, StepWood2, StepDirt1, StepDirt2, Slide, Count
+    };
 
     void Preload();
-    void Play(const UObject* WorldContext, ECue Cue);
+    UAudioComponent* Play(const UObject* WorldContext, ECue Cue, float Volume=.65f, float Pitch=1.f);
 }

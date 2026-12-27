@@ -57,7 +57,7 @@ async function run() {
     await page.keyboard.press('KeyF');
     await page.waitForFunction(()=>document.querySelector('#timer').textContent==='00:00.00');
     console.log('Ready, fired, aimed, reloaded, moved, reset');
-    let yaw=0,pitch=0;
+    let yaw=-.048,pitch=.059;
     // Calculate mouse displacement only from world geometry. Never touch game state.
     for(const [i,[x,y,z]] of plates.entries()){
       const angle=Math.atan2(x,y),elevation=Math.atan2(z-1.64,Math.hypot(x,y));
@@ -79,7 +79,7 @@ async function run() {
     assert.ok((await page.innerText('#brief')).includes('100%'));
     await screenshot('win');
     await page.click('#start');
-    assert.equal(await page.innerText('#count'),'00 / 06');
+    assert.equal(await page.innerText('#count'),'00 / 04');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#intro:visible');
     await page.setViewportSize({width:390,height:844});

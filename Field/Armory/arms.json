@@ -1,0 +1,309 @@
+{
+  "meshes": {
+    "SMG": {
+      "bytes": 2920704,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 132
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 5160
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 6816
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 1320
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 2952
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 27192
+        },
+        {
+          "material": "Car_Optic",
+          "vertices": 264
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 8820
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 13548
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 18180
+        },
+        {
+          "material": "Car_White",
+          "vertices": 576
+        },
+        {
+          "material": "Cinta",
+          "vertices": 1788
+        },
+        {
+          "material": "Luz",
+          "vertices": 660
+        },
+        {
+          "material": "Rebite",
+          "vertices": 3864
+        }
+      ]
+    },
+    "Marksman": {
+      "bytes": 4963584,
+      "sections": [
+        {
+          "material": "Car_Amber",
+          "vertices": 1728
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 27996
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 7992
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 14784
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 3396
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 1728
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 27192
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 8820
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 21276
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 18180
+        },
+        {
+          "material": "Car_White",
+          "vertices": 2700
+        },
+        {
+          "material": "Ocre",
+          "vertices": 540
+        },
+        {
+          "material": "Rebite",
+          "vertices": 18780
+        }
+      ]
+    },
+    "Silencer": {
+      "bytes": 416640,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 1716
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 756
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 2388
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 3024
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 5136
+        }
+      ]
+    },
+    "Bot": {
+      "bytes": 1115904,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 3252
+        },
+        {
+          "material": "CaixaGasta",
+          "vertices": 2244
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 3936
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 8472
+        },
+        {
+          "material": "Cinta",
+          "vertices": 8688
+        },
+        {
+          "material": "Lata",
+          "vertices": 1716
+        },
+        {
+          "material": "Luz",
+          "vertices": 1176
+        },
+        {
+          "material": "Rebite",
+          "vertices": 5388
+        }
+      ]
+    },
+    "Workshop": {
+      "bytes": 15025152,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 2604
+        },
+        {
+          "material": "Barro",
+          "vertices": 108
+        },
+        {
+          "material": "CaixaClara",
+          "vertices": 2448
+        },
+        {
+          "material": "CaixaGasta",
+          "vertices": 7536
+        },
+        {
+          "material": "CaixaVerde",
+          "vertices": 12600
+        },
+        {
+          "material": "Cal",
+          "vertices": 108
+        },
+        {
+          "material": "Car_Amber",
+          "vertices": 4896
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 95892
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 9912
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 63504
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 27300
+        },
+        {
+          "material": "Car_Flare",
+          "vertices": 7848
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 3888
+        },
+        {
+          "material": "Car_Optic",
+          "vertices": 5544
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 5424
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 82764
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 396
+        },
+        {
+          "material": "Car_White",
+          "vertices": 5004
+        },
+        {
+          "material": "Cinta",
+          "vertices": 23880
+        },
+        {
+          "material": "Ferro",
+          "vertices": 4536
+        },
+        {
+          "material": "Ferrugem",
+          "vertices": 264
+        },
+        {
+          "material": "Lata",
+          "vertices": 396
+        },
+        {
+          "material": "Luz",
+          "vertices": 2112
+        },
+        {
+          "material": "Madeira",
+          "vertices": 612
+        },
+        {
+          "material": "Marca",
+          "vertices": 8124
+        },
+        {
+          "material": "Ocre",
+          "vertices": 540
+        },
+        {
+          "material": "Ouro",
+          "vertices": 1788
+        },
+        {
+          "material": "Pedra",
+          "vertices": 300
+        },
+        {
+          "material": "Rebite",
+          "vertices": 77220
+        },
+        {
+          "material": "Reparo",
+          "vertices": 11988
+        }
+      ]
+    }
+  }
+}

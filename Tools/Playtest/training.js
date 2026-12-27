@@ -1,0 +1,56 @@
+// See Tests/bridge.cpp for the shared native simulation's snapshot format.
+export async function training(){
+  const {instance}=await WebAssembly.instantiateStreaming(fetch('drill.wasm'));
+  const core=instance.exports;
+  const fields='stage gun optic quiet hits goal shots rounds health wave prompt status x y z eye seconds reload hit recoil damage wind doorA doorB slide accuracy score medal capacity zoom count tour'.split(' ');
+  const data=new Float32Array(core.memory.buffer,core.snapshot(),68);
+  function read(){
+    core.snapshot();
+    const state={marks:[]};
+    fields.forEach((name,i)=>state[name]=data[i]);
+    for(let i=0;i<state.count;i++){
+      const p=32+6*i;
+      state.marks.push({x:data[p],y:data[p+1],z:data[p+2],scale:data[p+3],flash:data[p+4],alive:data[p+5]});
+    }
+    return state;
+  }
+  return {core,read};
+}
+
+export const stages=[
+  ['Vila','Fundamentos','Acerte as seis placas laranja entre a entrada e a igreja.'],
+  ['Estande','Alvos móveis','Acompanhe as quatro placas nos trilhos de 9 a 27 metros.'],
+  ['Casario','Incursão urbana','Abra as duas portas com E e acerte as duas placas em cada salão.'],
+  ['Pista','Obstáculos','Salte a barreira, escale o muro e deslize sob a grade até a chegada.'],
+  ['Mirante','Precisão','Alvos a 40, 70 e 100 m. Compense a queda e o vento com a mira.'],
+  ['Simulação','Defesa da vila','Resista a três ondas de robôs. O último grupo tem blindagem dupla.'],
+  ['Arsenal','Oficina de armas','Experimente as três armas na bancada. Troque a óptica e teste o silenciador.']
+];
+export const guns=['HF-07  •  Carabina','HF-09  •  Submetralhadora','HF-12  •  Fuzil de precisão'];
+export const metals=['','Bronze','Prata','Ouro'];
+export const skies=['Nublado','Entardecer','Noite','Neblina','Tempestade','Ciclo automático'];
+export const tasks=['','E   Abrir porta','E   Fechar porta','Espaço   Saltar','E   Escalar','Ctrl   Deslizar'];
+export const timer=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(Math.floor(t*100)%100).padStart(2,'0');
+export function career(storage){
+  const key='serra.provas.v1';
+  let book={records:Array(6).fill(null),gear:[0,0,0]};
+  try{
+    const saved=JSON.parse(storage?.getItem(key));
+    if(saved?.records?.length===6 && saved?.gear?.length===3)book=saved;
+  }catch{}
+  const save=()=>{try{storage?.setItem(key,JSON.stringify(book))}catch{}};
+  return {
+    get records(){return book.records},
+    get gear(){return book.gear},
+    get complete(){return book.records.filter(Boolean).length},
+    equip(...gear){book.gear=gear;save()},
+    finish(p){
+      if(p.status!==1 || p.stage>=6 || p.tour)return false;
+      const old=book.records[p.stage];
+      book.records[p.stage]={score:Math.max(old?.score||0,p.score),medal:Math.max(old?.medal||0,p.medal),
+        seconds:Math.min(old?.seconds??Infinity,p.seconds),accuracy:Math.max(old?.accuracy||0,p.accuracy)};
+      save();
+      return !old || p.score>old.score;
+    }
+  };
+}

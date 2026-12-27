@@ -1,216 +1,313 @@
 import {createRainSound} from './rainfall.js';
+import {footsteps,gunshots,movementClips} from './foley.js';
 import {view} from './view.js';
+import {training,stages,skies,tasks,metals,guns,timer,career} from './training.js';
 
 const $=id=>document.getElementById(id);
-const limit=(n,a,b)=>Math.min(b,Math.max(a,n));
+const limit=(x,a,b)=>Math.min(b,Math.max(a,x));
 const pad=n=>String(n).padStart(2,'0');
 const canvas=$('field'), intro=$('intro'), hud=$('hud'), start=$('start');
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
-const sounds={};
-let audio,muted=false,ambience,raining=false,active=false;
-function rainSound(){ambience?.(!muted&&raining&&active ? .87 : 0)}
-function play(name){
-  if(muted || !audio || !sounds[name])return;
-  const src=audio.createBufferSource();
-  const vol=audio.createGain();vol.gain.value=.44;
-  src.buffer=sounds[name];src.connect(vol);vol.connect(audio.destination);src.start();
-}
-async function unlockSound(){
-  if(!globalThis.AudioContext||muted)return;
+const clips={}, keys=new Set();
+let audio,muted=false,ambience,voice,active=false,paused=false,raf=0;
+const gait=footsteps(sound);
+let speakingUntil=0,volume=-1,wet=false;
+const lines=[
+  'Acerte as seis placas laranja da vila.',
+  'Acompanhe cada placa com a mira.',
+  'Abra as portas e encontre duas placas em cada salão.',
+  'Salte, escale e deslize sob a última estrutura.',
+  'Confira o vento e a queda antes de disparar.',
+  'A simulação começa ao andar ou disparar.',
+  'Escolha a arma, ajuste a mira e teste o silenciador.'
+];
+async function unlock(){
+  if(muted||!window.AudioContext)return;
   if(audio){await audio.resume();return}
   audio=new AudioContext();
   ambience=createRainSound(audio);
-  await Promise.all(['Shot','Hit','Reload'].map(async n=>{
-    const r=await fetch('/Content/AudioPCM/'+n+'.wav');
-    sounds[n]=await audio.decodeAudioData(await r.arrayBuffer());
+  await Promise.all([...gunshots,...movementClips,'Shot','Hit','Reload','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
+    const response=await fetch('/Content/AudioPCM/'+n+'.wav');
+    clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
 }
+function sound(name,gain=.45,rate=1,pan=0,muffled=false){
+  if(!audio||muted||!clips[name])return;
+  const src=audio.createBufferSource();
+  const vol=audio.createGain();vol.gain.value=gain;
+  src.buffer=clips[name];src.playbackRate.value=rate;
+  let output=src;
+  if(muffled){
+    const cut=audio.createBiquadFilter();
+    cut.type='lowpass';cut.frequency.value=1750;cut.Q.value=-2;
+    output.connect(cut);output=cut;
+  }
+  if(pan&&audio.createStereoPanner){
+    const stereo=audio.createStereoPanner();stereo.pan.value=pan;
+    output.connect(stereo);output=stereo;
+  }
+  output.connect(vol);vol.connect(audio.destination);src.start();return src;
+}
+function radio(name){
+  if(voice)voice.stop();
+  voice=sound(name,.84);
+}
+function quiet(){
+  volume=0;
+  ambience?.(0);
+  if(voice)voice.stop();voice=null;
+}
 $('sound').onclick=()=>{
-  muted=!muted;rainSound();$('sound').classList.toggle('muted',muted);
+  muted=!muted;if(muted)quiet();
+  $('sound').classList.toggle('muted',muted);
   $('sound').setAttribute('aria-label',muted?'Ativar som':'Desativar som');
 };
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 if(!document.fullscreenEnabled)$('full').hidden=true;
+$('guide').onclick=()=>$('manual').showModal();
+$('close').onclick=()=>$('manual').close();
 
 async function setup(){
-  const [{instance},world]=await Promise.all([
-    WebAssembly.instantiateStreaming(fetch('drill.wasm')),
-    view(canvas,f=>$('progress').style.width=f*230+'px')
+  const [{core,read},world]=await Promise.all([
+    training(),view(canvas,f=>$('progress').style.width=f*230+'px')
   ]);
-  const game=instance.exports;
-  const {plates,boxes,bags}=world.board;
-  const keys=new Set();
-  const neutral={x:0,y:0,z:0,yaw:0,pitch:0,aim:0,step:0,bob:0,reload:0,recoil:0};
-  const hero={...neutral};
-  const lobby={...neutral,yaw:-.103,pitch:.082};
-  let exploring=false,entered=false,fire=false,scope=false,paused=false,up=0;
-  let stickX=0,stickY=0,last=0,raf=0;
+  let storage;
+  try{storage=localStorage}catch{}
+  const book=career(storage);
+  let selected=0,climate=0,raining=false,ended=false,fire=false,scope=false;
+  let yaw=0,pitch=0,aim=0,step=0,bob=0,stickX=0,stickY=0,last=0;
+  let p,session=0;
   const label=start.querySelector('span');
-  const obstacles=[
-    [-3.34,10.8,1.12,2.38,2],
-    ...boxes.map(([x,y,h])=>[x,y,.45,.425,.735*h]),
-    ...bags.map(([x,y])=>[x,y,1.19,.26,.83]),
-
-    [4.76,5.9,.71,1.65,1.2],[-4.65,11.3,.17,.17,8],[4.75,22.3,.14,.14,8],
-    [-4.68,24.47,.19,.28,8],[4.34,-5.04,.19,.27,8]
-  ];
-  function blocked(x,y,z){
-    if(!exploring && plates.some(([a,b,c])=>z<c&&Math.abs(a-x)<.43&&Math.abs(b-y)<.43))return true;
-    return obstacles.some(([a,b,w,d,h])=>z<h&&Math.abs(a-x)<w+.34&&Math.abs(b-y)<d+.34);
+  const titles=[['HELLISH','FRONTIER'],['ALVOS','MÓVEIS'],['INCURSÃO','URBANA'],['PISTA DE','OBSTÁCULOS'],['TIRO DE','PRECISÃO'],['DEFESA','DA VILA'],['ARSENAL','LIVRE']];
+  const say=(a,b)=>$('headline').innerHTML=a+'<br><span>'+b+'</span>';
+  const buttons=stages.map(([name],i)=>{
+    const btn=document.createElement('button');
+    btn.innerHTML='<small>'+pad(i+1)+'</small><strong>'+name+'</strong><span></span>';
+    btn.style.setProperty('--photo','url("/Field/Textures/Preview'+i+'.png")');
+    btn.onclick=()=>select(i);
+    $('stages').append(btn);
+    return btn;
+  });
+  function deck(){
+    $('passed').textContent=book.complete+' / 6';
+    $('graduation').textContent=book.complete===6?'CIRCUITO CONCLUÍDO':'CIRCUITO DE TREINO';
+    for(const [i,b] of buttons.entries()){
+      b.setAttribute('aria-current',i===selected?'true':'false');
+      const best=book.records[i];
+      b.querySelector('span').textContent=best?'★'.repeat(best.medal):'';
+      b.title=stages[i][1]+(best?' • '+metals[best.medal]+' • '+best.score+' pts':'');
+    }
+    const best=book.records[selected];
+    $('best').textContent=best?'★ '+metals[best.medal].toUpperCase()+'   /   '+best.score+' PTS   /   '+timer(best.seconds):'';
+    $('settings').hidden=selected!==6&&!paused;
+    $('gun').textContent='G   '+guns[p.gun];
+    $('scope').textContent='V   '+(p.optic?'Óptica avançada':'Óptica padrão')+' • '+p.zoom+'×';
+    $('suppress').textContent='B   Silenciador '+(p.quiet?'ligado':'desligado');
   }
-  function display(){
-    $('count').textContent=pad(game.hits())+' / '+pad(plates.length);
-    $('bars').querySelectorAll('i').forEach((el,i)=>el.classList.toggle('done',i<game.hits()));
-    $('timer').textContent=formatTime(game.seconds());
-    $('pct').textContent=game.accuracy()+'%';
-    $('ammo').querySelector('strong').textContent=pad(game.rounds());
-    $('cross').classList.toggle('hit',game.hitLeft()>0);
-    $('cross').classList.toggle('aim',hero.aim>.7);
-    $('feedback').textContent=game.reloadLeft()>0?'RECARREGANDO':game.rounds()?'':'[R]  RECARREGAR';
+  function clearInput(){
+    fire=scope=false;keys.clear();stickX=stickY=0;
+    $('joy').firstElementChild.style.transform='';
   }
-  function formatTime(t){return pad(Math.floor(t/60))+':'+pad(Math.floor(t%60))+'.'+pad(Math.floor(t*100)%100)}
-  function reset(){
-    game.reset(plates.length);
-    world.training(!exploring);
-    world.showWeapon(!exploring);
-    hud.classList.toggle("tour",exploring);
-    Object.assign(hero,neutral);
-    fire=scope=false;
-    stickX=stickY=up=0;
-    keys.clear();
+  function render(dt=0){
+    world.frame({...p,yaw,pitch,aim,bob,step},dt);
+    const mix=world.climateState();
+    wet=mix.rain>.2;
+    const level=active&&!muted?Math.round(10*mix.rain)*.087:0;
+    if(ambience&&level!==volume){ambience(level);volume=level}
+    if(level)ambience?.setListener(p.stage===0||p.stage===5?p.x:50,p.y,yaw);
+    if(active&&mix.thunder)sound('Thunder',.96);
+  }
+  function reset(i,tour=false){
+    ++session;clearInput();gait.reset();
+    selected=i;core.begin(i,+tour);core.equip(...book.gear);
+    p=read();ended=paused=false;
+    yaw=0;pitch=0;bob=step=aim=0;
+    hud.classList.toggle('tour',tour);hud.classList.toggle('track',i===3);
+    $('bars').innerHTML='<i></i>'.repeat(p.goal);
+    $('tour').textContent=tour?'VOLTAR AO TREINO  »':'EXPLORAR A VILA  ↗';
+    world.location(i);
     display();
+  }
+  function select(i){
+    quiet();reset(i);deck();
+    say(...titles[i]);
+    $('location').textContent='SERRA DO SINO  //  '+(i===6?'OFICINA':pad(i+1)+'  '+stages[i][0].toUpperCase());
+    $('brief').textContent=stages[i][2];
+    label.textContent=i===0?'INICIAR TREINO':i===6?'ENTRAR NO ARSENAL':'INICIAR PROVA';
+    yaw=i===0?-.096:i===2?-.08:0;
+    pitch=i===0?.065:i===6?-.1:0;
+    buttons[i].scrollIntoView({block:'nearest',inline:'nearest'});
+    render();
+  }
+  function instruct(){
+    const id=session;
+    if(voice)voice.stop();
+    unlock().then(()=>{
+      if(id===session&&active&&!p.tour)radio('Brief'+p.stage);
+    }).catch(console.warn);
+    speakingUntil=performance.now()+5500;
+  }
+  function begin(i,tour=false){
+    reset(i,tour);
+    if(i===0){yaw=-.048;pitch=.059}
+    instruct();
+  }
+  function launch(i=selected,tour=false,resume=false){
+    if(start.disabled||active)return;
+    active=true;intro.hidden=true;hud.hidden=false;
+    if(!resume)begin(i,tour);else{paused=false;unlock().catch(console.warn)}
+    world.resize();display();render();
+    if(!isTouch())canvas.requestPointerLock?.()?.catch(()=>{$('caption').textContent='ARRASTE PARA MIRAR   •   ESC  PAUSAR'});
+    last=performance.now();raf=requestAnimationFrame(tick);
+  }
+  function stop(done=false){
+    if(!active)return;
+    active=false;ended=done;paused=!done;quiet();cancelAnimationFrame(raf);clearInput();
+    if(document.pointerLockElement)document.exitPointerLock();
+    intro.hidden=false;hud.hidden=true;
+    const won=p.status===1,already=book.complete===6;
+    const record=won&&book.finish(p);
+    const graduation=won&&!already&&book.complete===6;
+    if(done){
+      const title=graduation?['TREINO','CONCLUÍDO']:won?['MEDALHA DE',metals[p.medal].toUpperCase()]:['TENTE','DE NOVO'];
+      say(...title);
+      $('location').textContent=stages[p.stage][1].toUpperCase()+'  //  '+(record?'NOVO RECORDE':won?'CONCLUÍDA':'SIMULAÇÃO ENCERRADA');
+      $('brief').textContent=p.score+' pontos   •   '+timer(p.seconds)+(p.stage===3?'':'   •   '+p.accuracy+'% de precisão')+(graduation?'   •   6 de 6 provas concluídas!':'');
+      label.textContent=won?(p.stage===5?'IR AO ARSENAL':'PRÓXIMA PROVA'):'TENTAR DE NOVO';
+      $('tour').textContent='REPETIR PROVA  ↻';
+      radio(graduation?'Final':won?'Clear':'Retry');
+    }else{
+      say(...titles[p.stage]);
+      $('location').textContent='SERRA DO SINO  //  PAUSA';
+      $('brief').textContent=p.tour?'Exploração pausada.':stages[p.stage][2];
+      label.textContent='CONTINUAR';
+    }
+    deck();world.resize();render();
+  }
+  function equipment(type){
+    const gear=[p.gun,p.optic,p.quiet];
+    gear[type]=(gear[type]+1)%(type===0?3:2);
+    book.equip(...gear);core.equip(...gear);p=read();
+    if(!active)deck();display();render();
   }
   function action(){
-    if(exploring||!active||!game.tryFire())return;
-    play('Shot');
-    hero.recoil=1;
-    if(world.shoot()){game.hit();play('Hit')}
-    display();
-    if(game.finished())menu(true);
+    if(!active||!core.shoot())return;
+    const gain=[.53,.44,.62][p.gun]*(p.quiet?.25:1);
+    sound(gunshots[p.gun],gain,(p.quiet?.91:1)+.04*(Math.random()-.5),0,!!p.quiet);
+    const index=world.shoot(core);
+    if(index>=0){core.contact(index);sound('Hit',.54)}
+    p=read();display();
+    if(p.status)stop(true);
   }
-  function reload(){if(active&&game.reload()){fire=false;play('Reload');display()}}
-  function look(dx,dy){
-    const scale=.0022*(1-hero.aim*.48);
-    hero.yaw+=dx*scale;
-    hero.pitch=limit(hero.pitch-dy*scale,-1.49,1.49);
-  }
-  function step(dt){
-    game.advance(dt);
-    hero.recoil*=Math.exp(-dt*17);
-    if(fire)action();
-    if(!active)return;
-    hero.reload=game.reloadLeft();
-    hero.aim+=((scope&&!hero.reload?1:0)-hero.aim)*(1-Math.exp(-dt*18));
-    const a=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stickX;
-    const b=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+stickY;
-    const length=Math.hypot(a,b);
-    if(length>0){
-      if(!exploring)game.start();
-      const speed=scope?2.15:keys.has('ShiftLeft')&&!fire&&!hero.reload?6.35:3.95;
-      const dist=speed*dt/Math.max(1,length);
-      const c=Math.cos(hero.yaw),s=Math.sin(hero.yaw);
-      const x=limit(hero.x+dist*(a*c+b*s),-4.56,4.56);
-      const y=limit(hero.y+dist*(b*c-a*s),-5.25,33.82);
-      if(!blocked(x,hero.y,hero.z))hero.x=x;
-      if(!blocked(hero.x,y,hero.z))hero.y=y;
-      hero.step+=dist*length*2.9;
+  function reload(){core.mag();if(read().reload>p.reload)sound('Reload');fire=false;p=read()}
+  function display(){
+    const course=p.stage===3, bots=p.stage===5, arsenal=p.stage===6;
+    $('objective').textContent=bots?'ROBÔS':course?'PISTA':arsenal?'ACERTOS':'ALVOS';
+    $('count').textContent=arsenal?pad(p.hits):pad(p.hits)+' / '+pad(p.goal);
+    $('bars').hidden=arsenal;
+    Array.from($('bars').children).forEach((el,i)=>el.classList.toggle('done',i<p.hits));
+    $('timer').textContent=timer(p.seconds);
+    $('pct').textContent=course?Math.round(p.hits*25)+'%':p.accuracy+'%';
+    $('metric').textContent=course?'PROGRESSO':'PRECISÃO';
+    $('ammo').querySelector('strong').textContent=pad(p.rounds);
+    $('reserve').textContent=pad(p.capacity);
+    $('gear').textContent=guns[p.gun].slice(0,5)+'  /  '+p.zoom+'×'+(p.quiet?'  /  SIL':'');
+    $('cross').classList.toggle('hit',p.hit>0);
+    $('cross').classList.toggle('aim',aim>.7);
+    $('scopeglass').classList.toggle('zoom',aim>.88&&p.optic&&!p.tour);
+    $('hurt').style.opacity=p.damage*2.5;
+    $('mission').textContent=stages[p.stage][1];
+    const facing=t=>Math.cos(Math.atan2(t.x-p.x,t.y-p.y)-yaw);
+    const near=p.marks.filter(t=>t.alive).sort((a,b)=>facing(b)-facing(a))[0];
+    let tip='';
+    if(p.stage===4&&near){
+      const d=Math.hypot(near.x-p.x,near.y-p.y);
+      tip=Math.round(d)+' m  •  Vento → '+p.wind.toFixed(1)+' m/s\nCompense ← '+core.drift(d).toFixed(2)+' m   ↑ '+core.drop(d).toFixed(2)+' m';
     }
-    hero.bob=length>0&&!hero.z?1-hero.aim:0;
-    up-=9.81*dt;
-    hero.z=Math.max(0,hero.z+up*dt);
-    if(!hero.z)up=0;
+    if(course)tip=['Salte a barreira','Escale o muro','Deslize sob a grade','Cruze a linha de chegada','Chegada'][p.hits];
+    if(bots)tip='ONDA '+p.wave+'/3   •   INTEGRIDADE '+p.health+'%';
+    if(bots&&core.threat()>=0)tip+='\nNa mira do robô! Desvie ou deslize.';
+    $('sectorInfo').classList.toggle('warning',bots&&core.threat()>=0);
+    if(arsenal)tip=guns[p.gun]+'\nG  Arma     V  Óptica     B  Silenciador';
+    $('sectorInfo').textContent=tip;
+    $('radio').innerHTML=!p.tour&&performance.now()<speakingUntil?'<b>INSTRUTOR</b>'+lines[p.stage]:'';
+    $('feedback').textContent=p.reload?'RECARREGANDO':!p.rounds?'[R] RECARREGAR':tasks[p.prompt];
+    $('interact').textContent=bots?'DESLIZAR':['PULAR','ABRIR','FECHAR','PULAR','ESCALAR','DESLIZAR'][p.prompt];
+  }
+  function look(dx,dy){
+    const scale=.0022/(1+(p.zoom-1)*aim);
+    yaw+=dx*scale;pitch=limit(pitch-dy*scale,-1.49,1.49);
   }
   function tick(t){
     if(!active)return;
-    const elapsed=limit((t-last)*.001,0,.65);last=t;
-    let dt=elapsed;
-    while(dt>0&&active){
-      const part=Math.min(.022,dt);
-      step(part);
-      dt-=part;
-    }
-    if(active){
-      if(raining&&!muted)ambience?.setListener(hero.x,hero.y,hero.yaw);
-      display();world.frame(hero,elapsed);raf=requestAnimationFrame(tick);
-    }
+    const dt=limit((t-last)*.001,0,.16);last=t;
+    const lateral=keys.has('KeyD')-keys.has('KeyA')+stickX;
+    const forward=keys.has('KeyW')-keys.has('KeyS')+stickY;
+    const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(stickX,stickY)>.93;
+    const speed=scope?.54:1;
+    const threat=core.threat();
+    core.move(dt,lateral*speed,forward*speed,yaw,+(sprint&&!scope));
+    const next=read();
+    const moving=Math.hypot(next.x-p.x,next.y-p.y)>.0001;
+    gait.advance(p,next,sprint&&!scope,wet,scope);
+    if(threat>=0&&core.threat()!==threat)sound('Shot',.21,.73);
+    p=next;
+    if(p.status){display();stop(true);return}
+    aim+=((scope&&!p.reload?1:0)-aim)*(1-Math.exp(-dt*18));
+    bob=moving&&!p.z&&!p.slide?1-aim:0;
+    if(bob)step=gait.angle;
+    display();render(dt);
+    if(fire)action();
+    if(active)raf=requestAnimationFrame(tick);
   }
-  function menu(win=false){
-    if(!active)return;
-    active=false;rainSound();cancelAnimationFrame(raf);
-    fire=scope=false;
-    keys.clear();stickX=stickY=0;
-    $('joy').firstElementChild.style.transform='';
-    if(document.pointerLockElement)document.exitPointerLock();
-    intro.hidden=false;hud.hidden=true;
-    paused=!win;
-    $('tour').textContent=exploring?'INICIAR TREINO  »':'EXPLORAR A VILA  ↗';
-    label.textContent=win?'JOGAR DE NOVO':'CONTINUAR';
-    $('brief').textContent=win?
-      'Treino concluído em '+formatTime(game.seconds())+' com '+game.accuracy()+'% de precisão.':
-      'Treino pausado. Restam '+(plates.length-game.hits())+' de '+plates.length+' alvos.';
-    if(exploring)$('brief').textContent='Exploração pausada. Use a mira para ver detalhes de perto.';
-    world.resize();
-    world.frame(win?lobby:hero);
+  function toggleSky(next){
+    climate=next;raining=next===4;
+    world.sky(climate,!active);
+    weatherButtons();
   }
-  function launch(){
-    if(start.disabled||active)return;
-    if(!paused){reset();hero.pitch=.059;hero.yaw=-.048;}
-    active=entered=true;
-    intro.hidden=true;hud.hidden=false;
-    world.resize();world.frame(hero);
-    unlockSound().then(rainSound).catch(console.warn);
-    if(!isTouch()){
-      canvas.requestPointerLock?.()?.catch(()=>{$('caption').textContent='MOUSE  MIRAR   •   ESC  PAUSAR'});
-    }
-    last=performance.now();raf=requestAnimationFrame(tick);
-  }
-  start.onclick=launch;
-  function weatherIcon(){
+  function weatherButtons(){
     $('rain').setAttribute('aria-pressed',String(raining));
     $('rain').title=(raining?'Parar chuva':'Chuva')+' (C)';
-    rainSound();
+    $('conditions').textContent=raining&&climate!==4?'Chuva':skies[climate];
+    $('light').style.color=climate?'#ffbc35':'';
+    render();
   }
-  $('rain').onclick=()=>{
-    raining=!raining;
-    world.setRain(raining,!active);
-    $('light').style.color='';
-    weatherIcon();
-    world.frame(active||paused?hero:lobby);
-  };
-  $('light').onclick=()=>{
-    raining=false;
-    weatherIcon();
-    $('light').style.color=world.lighting()?'#ffbd37':'';
-    world.frame(active||paused?hero:lobby);
-  };
-  $('tour').onclick=()=>{paused=false;exploring=!exploring;launch()};
-  document.addEventListener('pointerlockchange',()=>{
-    if(!document.pointerLockElement&&active)menu();
-  });
-  window.addEventListener('blur',()=>menu());
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)menu()});
+  $('rain').onclick=()=>{raining=!raining;climate=0;world.setRain(raining,!active);weatherButtons()};
+  $('light').onclick=$('conditions').onclick=()=>toggleSky((climate+1)%skies.length);
+  start.onclick=()=>launch(ended&&p.status===1?selected+1:selected,false,paused);
+  $('tour').onclick=()=>ended?launch(selected):launch(0,!p.tour);
+  ['gun','scope','suppress'].forEach((id,i)=>$(id).onclick=()=>equipment(i));
+  ['swap','optic','muffle'].forEach((id,i)=>$(id).onclick=()=>equipment(i));
+  const interact=()=>p.stage===5||p.prompt===5?core.slide():[1,2,4].includes(p.prompt)?core.use():core.jump();
+  $('interact').onclick=interact;
+  document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&active)stop()});
+  window.addEventListener('blur',()=>stop());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   document.addEventListener('keydown',e=>{
-    if(e.repeat)return;
-    if(e.code==='KeyC')$('rain').click();
-    if(e.code==='KeyL')$('light').click();
+    if(e.repeat||$('manual').open||e.altKey||e.metaKey)return;
+    const key=e.code;
+    if(key==='Tab'){e.preventDefault();stop();$('manual').showModal();return}
+    if(key==='KeyC')$('rain').click();
+    if(key==='KeyL')$('light').click();
+    if(/^Digit[1-7]$/.test(key)){
+      const i=Number(key.slice(-1))-1;
+      if(active){begin(i);render()}else select(i);
+      return;
+    }
+    const gear=['KeyG','KeyV','KeyB'].indexOf(key);
+    if(gear>=0){equipment(gear);return}
+    if(key==='KeyF'){if(active){begin(selected);render()}else launch(selected);return}
     if(!active){
-      if((e.code==='Enter'||(e.code==='KeyF'&&entered))&&!start.disabled){
-        e.preventDefault();if(e.code==='KeyF'){paused=false;exploring=false;}launch();
-      }return;
+      if(key==='Enter'){e.preventDefault();start.click()}
+      return;
     }
-    keys.add(e.code);
-    if(e.code==='Escape')menu();
-    if(e.code==='Space'&&hero.z===0){if(!exploring)game.start();up=3.75}
-    if(e.code==='KeyR')reload();
-    if(e.code==='KeyF'){exploring=false;reset();world.frame(hero)}
-    if(e.code==='KeyH'){
-      exploring=!exploring;
-      fire=scope=false;
-      game.reset(plates.length);
-      world.training(!exploring);
-      world.showWeapon(!exploring);
-      hud.classList.toggle('tour',exploring);
-    }
+    keys.add(key);
+    if(key==='Escape')stop();
+    if(key==='Space'){e.preventDefault();core.jump()}
+    if(key==='KeyE')core.use();
+    if(key==='ControlLeft'||key==='ControlRight')core.slide();
+    if(key==='KeyR')reload();
+    if(key==='KeyH'){begin(0,!p.tour);render()}
   });
   document.addEventListener('keyup',e=>keys.delete(e.code));
   document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -232,7 +329,7 @@ async function setup(){
     finger=[e.clientX,e.clientY];
   };
   canvas.onpointerup=canvas.onpointercancel=()=>finger=null;
-  $('mag').onclick=reload;$('pause').onclick=()=>menu();
+  $('mag').onclick=reload;$('pause').onclick=()=>stop();
   $('fire').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);fire=true;action()};
   $('fire').onpointerup=$('fire').onpointercancel=()=>fire=false;
   $('zoom').onclick=()=>scope=!scope;
@@ -247,19 +344,15 @@ async function setup(){
     joy.firstElementChild.style.transform='translate('+31*stickX+'px,'+(-31*stickY)+'px)';
   };
   joy.onpointerup=joy.onpointercancel=()=>{stickX=stickY=0;joy.firstElementChild.style.transform=''};
-  window.onresize=()=>{world.resize();world.frame(active||paused?hero:lobby)};
-  $('bars').innerHTML='<i></i>'.repeat(plates.length);
-  $('ammo').innerHTML='<strong>12</strong> / 12';
-  world.training(false);
-  world.frame(lobby);
+  window.onresize=()=>{world.resize();render()};
+  select(0);
+  document.body.classList.remove('loading');
   $('tour').hidden=false;
   $('progress').hidden=true;
-  label.textContent='INICIAR TREINO';
-  $('rain').disabled=false;
-  start.disabled=false;
+  $('rain').disabled=$('light').disabled=start.disabled=false;
 }
 setup().catch(err=>{
   console.error(err);
-  $('brief').textContent='Não foi possível abrir a cena. Use um navegador atualizado com WebGL 2.';
-  $('start').disabled=false;$('start').textContent='TENTAR DE NOVO';$('start').onclick=()=>location.reload();
+  $('brief').textContent='Não foi possível abrir a cena. Confira a conexão e o suporte a WebGL 2.';
+  start.disabled=false;start.textContent='TENTAR DE NOVO';start.onclick=()=>location.reload();
 });

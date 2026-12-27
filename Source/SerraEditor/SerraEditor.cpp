@@ -19,6 +19,7 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
 #include "MeshDescription.h"
 #include "Misc/Compression.h"
 #include "Misc/FileHelper.h"
@@ -40,7 +41,7 @@ static FString Root() { return FPaths::ProjectDir() / TEXT("Field"); }
 
 template <class T> T* GetAsset(const FString& Name, bool& bExists)
 {
-    const FString Path = TEXT("/Game/Serra/V02/") + Name;
+    const FString Path = TEXT("/Game/Serra/V03/") + Name;
     bExists = FPackageName::DoesPackageExist(Path);
     if (bExists) return LoadObject<T>(nullptr, *(Path + TEXT(".") + Name));
     return NewObject<T>(CreatePackage(*Path), FName(*Name), RF_Public | RF_Standalone);
@@ -77,7 +78,7 @@ static UTexture2D* LoadMap(const FString& Key, const bool bNormal)
         Tex->AddressX = TA_Mirror;
         Tex->AddressY = TA_Mirror;
     }
-    if (Key == TEXT("Nuvem"))
+    if (Key == TEXT("Nuvem") || Key == TEXT("Mantiqueira"))
     {
         Tex->AddressX = TA_Clamp;
         Tex->AddressY = TA_Clamp;
@@ -156,14 +157,31 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
     if (Name == TEXT("Vista"))
     {
         UTexture2D* Sky = LoadMap(TEXT("Nuvem"), false);
-        if (!Sky) return nullptr;
+        UTexture2D* Clear = LoadMap(TEXT("Mantiqueira"), false);
+        if (!Sky || !Clear) return nullptr;
         Mat->SetShadingModel(MSM_Unlit);
         Mat->TwoSided = true;
         auto* Image = Node<UMaterialExpressionTextureSample>(Mat,-780,20);
         Image->Texture = Sky;
         Image->SamplerType = SAMPLERTYPE_Color;
-        auto* Sunlight = Node<UMaterialExpressionMultiply>(Mat,-380,10);
-        Sunlight->A.Connect(0,Image);
+        auto* Sunny = Node<UMaterialExpressionTextureSample>(Mat,-780,365);
+        Sunny->Texture = Clear;
+        Sunny->SamplerType = SAMPLERTYPE_Color;
+        auto* CloudGap = Node<UMaterialExpressionScalarParameter>(Mat,-780,570);
+        CloudGap->ParameterName = TEXT("ClearSky");
+        CloudGap->DefaultValue = 0.f;
+        auto* SkyBlend = Node<UMaterialExpressionLinearInterpolate>(Mat,-510,215);
+        SkyBlend->A.Connect(0,Image);
+        SkyBlend->B.Connect(0,Sunny);
+        SkyBlend->Alpha.Connect(0,CloudGap);
+        auto* SkyTint = Node<UMaterialExpressionVectorParameter>(Mat,-475,-310);
+        SkyTint->ParameterName = TEXT("SkyTint");
+        SkyTint->DefaultValue = FLinearColor::White;
+        auto* TintSky = Node<UMaterialExpressionMultiply>(Mat,-250,-100);
+        TintSky->A.Connect(0,SkyBlend);
+        TintSky->B.Connect(0,SkyTint);
+        auto* Sunlight = Node<UMaterialExpressionMultiply>(Mat,-130,10);
+        Sunlight->A.Connect(0,TintSky);
         Sunlight->ConstB = 4800.f;
         Data->EmissiveColor.Connect(0,InRain(Mat,Sunlight,RainParameter(Mat),.39f,200));
     }
@@ -249,7 +267,8 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
     return Save(Mat) ? Mat : nullptr;
 }
 
-static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FString,UMaterial*>& Mats)
+static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& Spec,
+                     const TMap<FString,UMaterial*>& Mats)
 {
     bool bExists;
     UStaticMesh* Mesh = GetAsset<UStaticMesh>(TEXT("SM_") + Name,bExists);
@@ -257,7 +276,7 @@ static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FStrin
     const int32 Bytes = Spec->GetIntegerField(TEXT("bytes"));
     TArray<uint8> Packed;
     if (Bytes <= 0 || Bytes > 128*1024*1024 || Bytes%96 != 0 ||
-        !FFileHelper::LoadFileToArray(Packed,*(Root()/TEXT("Meshes")/(Name+TEXT(".hfm"))))) return false;
+        !FFileHelper::LoadFileToArray(Packed,*(Folder/(Name+TEXT(".hfm"))))) return false;
     TArray<float> Raw;
     Raw.SetNumUninitialized(Bytes/sizeof(float));
     if (!FCompression::UncompressMemory(NAME_Zlib,Raw.GetData(),Bytes,Packed.GetData(),Packed.Num()))
@@ -266,7 +285,7 @@ static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FStrin
     TArray<uint8> Tones;
     if (Name != TEXT("Plate") && Name != TEXT("Hills"))
     {
-        const FString File = Root()/TEXT("Meshes")/(Name+TEXT("_AO.hfm"));
+        const FString File = Folder/(Name+TEXT("_AO.hfm"));
         if (!FFileHelper::LoadFileToArray(Tones,*File) || Tones.Num() != Bytes/32*3) return false;
     }
     FStaticMeshSourceModel& Source = Mesh->AddSourceModel();
@@ -331,7 +350,7 @@ static bool MakeMesh(const FString& Name, const FObject& Spec, const TMap<FStrin
 
 static bool Import()
 {
-    IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("Serra/V02")), true);
+    IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("Serra/V03")), true);
     FString Text;
     FObject Scene;
     if (!FFileHelper::LoadFileToString(Text,*(Root()/TEXT("scene.json"))) ||
@@ -346,10 +365,28 @@ static bool Import()
         if (!Mat) return false;
         Materials.Add(Pair.Key,Mat);
     }
-    for (const auto& Pair : Scene->GetObjectField(TEXT("meshes"))->Values)
+    const auto ReadMeshes = [&Materials](const FObject& Manifest,const FString& Folder)
     {
-        UE_LOG(LogSerra, Display, TEXT("Serra: %s"), *Pair.Key);
-        if (!MakeMesh(Pair.Key,Pair.Value->AsObject(),Materials)) return false;
+        if (!Manifest.IsValid() || !Manifest->HasTypedField<EJson::Object>(TEXT("meshes"))) return false;
+        for (const auto& Pair : Manifest->GetObjectField(TEXT("meshes"))->Values)
+        {
+            UE_LOG(LogSerra, Display, TEXT("Serra: %s / %s"), *Folder,*Pair.Key);
+            if (!MakeMesh(Folder,Pair.Key,Pair.Value->AsObject(),Materials)) return false;
+        }
+        return true;
+    };
+    if (!ReadMeshes(Scene,Root()/TEXT("Meshes"))) return false;
+    for (const TCHAR* Extra : {TEXT("Campus/areas.json"),TEXT("Armory/arms.json")})
+    {
+        const FString Path = Root()/Extra;
+        FObject Additions;
+        if (!FFileHelper::LoadFileToString(Text,*Path) ||
+            !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Additions) ||
+            !ReadMeshes(Additions,FPaths::GetPath(Path)))
+        {
+            UE_LOG(LogSerra,Error,TEXT("Falha ao ler %s"),*Path);
+            return false;
+        }
     }
     return true;
 }
@@ -367,7 +404,7 @@ public:
         }
         else
         {
-            UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/V02/"));
+            UE_LOG(LogSerra, Error, TEXT("Serra import failed. Check Field/ and Content/Serra/V03/"));
         }
     }
 };

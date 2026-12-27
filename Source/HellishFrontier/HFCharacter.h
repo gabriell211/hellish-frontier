@@ -2,10 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "HFDrill.h"
+#include "HFTraining.h"
+#include "HFAudio.h"
 #include "HFCharacter.generated.h"
 
+class UAudioComponent;
 class UCameraComponent;
+class UHFCareer;
 class UInputComponent;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -18,11 +21,13 @@ class HELLISHFRONTIER_API AHFCharacter : public ACharacter
 public:
     AHFCharacter();
     virtual void Tick(float DeltaSeconds) override;
-
-    const FHFDrill& GetDrill() const { return Drill; }
+    const FHFTraining& GetSession() const { return Session; }
+    const UHFCareer* GetCareer() const { return Career.Get(); }
     float GetAimAlpha() const { return AimAlpha; }
-    bool IsExploring() const { return bExploring; }
-    float GetRecoil() const { return Recoil; }
+    FString Caption() const { return CaptionTime>0.f ? Feedback : FString(); }
+    bool IsRecord() const { return bImproved; }
+    bool CanSave() const { return bSaved; }
+    bool ShowingHelp() const { return bHelp; }
 
 protected:
     virtual void BeginPlay() override;
@@ -31,47 +36,75 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UCameraComponent> Camera;
-
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> Carbine;
-
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Suppressor;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UPointLightComponent> Flash;
-
     UPROPERTY(Transient)
-    TArray<TObjectPtr<AActor>> Plates;
+    TObjectPtr<UHFCareer> Career;
+    TWeakObjectPtr<UAudioComponent> Instructor;
+    TWeakObjectPtr<UAudioComponent> SlideSound;
 
-    FHFDrill Drill;
-    FTransform SpawnPose;
-    float ScanDelay = 0.f;
+    FHFTraining Session;
     float AimAlpha = 0.f;
-    float Recoil = 0.f;
-    float StepPhase = 0.f;
+    float StepProgress = .5f;
+    bool bRightFoot = false;
+    bool bStepping = false;
+    bool bSliding = false;
     float FlashLeft = 0.f;
-    void ToggleExplore();
-    void ToggleRain();
-    bool bExploring = false;
+    float ForwardAxis = 0.f;
+    float StrafeAxis = 0.f;
+    float CaptionTime = 0.f;
+    FString Feedback;
     bool bTrigger = false;
     bool bWantsAim = false;
     bool bWantsSprint = false;
+    bool bImproved = false;
+    bool bSaved = true;
+    bool bFinalized = false;
+    bool bHelp = false;
 
-    void FindPlates();
-    void RestartRun();
-    void CompleteRun();
-    void Forward(float Value);
-    void Strafe(float Value);
+    void BeginStage(int32 Stage, bool bTour=false);
+    void FinishStage();
+    void SaveProgress();
+    void PlayVoice(HFAudio::ECue Cue);
+    void SyncLoadout();
+    void SyncPosition();
+    void UpdateFootsteps(float Distance, bool bLanded);
+    HFAudio::ECue FootstepCue() const;
+    void EndSlideSound();
+    void Forward(float Value) { ForwardAxis=Value; }
+    void Strafe(float Value) { StrafeAxis=Value; }
     void Turn(float Value);
     void Look(float Value);
-    void StartJump();
-    void EndJump();
-    void StartSprint();
-    void EndSprint();
-    void StartAim();
-    void EndAim();
+    void StartJump() { if (!bHelp) Session.Jump(); }
+    void StartSprint() { bWantsSprint=!bHelp; }
+    void EndSprint() { bWantsSprint=false; }
+    void StartAim() { bWantsAim=!bHelp && Session.Stage!=3; }
+    void EndAim() { bWantsAim=false; }
     void StartFire();
-    void EndFire();
+    void EndFire() { bTrigger=false; }
     void FireShot();
-    void ConfirmHit(AActor* Plate);
     void BeginReload();
     void AnimateWeapon(float DeltaSeconds);
+    void ToggleRain();
+    void NextLight();
+    void NextWeapon();
+    void NextOptic();
+    void ToggleSuppressor();
+    void UseDoor() { if (!bHelp) Session.Use(); }
+    void Slide() { if (!bHelp) Session.Duck(); }
+    void ShowHelp();
+    void NextStage();
+    void RestartRun() { BeginStage(Session.Stage, Session.Exploring); }
+    void ToggleExplore() { BeginStage(0,!Session.Exploring); }
+    void Village() { BeginStage(0); }
+    void Range() { BeginStage(1); }
+    void Urban() { BeginStage(2); }
+    void Course() { BeginStage(3); }
+    void Precision() { BeginStage(4); }
+    void Robots() { BeginStage(5); }
+    void Workshop() { BeginStage(6); }
 };

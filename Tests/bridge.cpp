@@ -22,3 +22,41 @@ extern "C"
     int hits() { return Game.Hits; }
     int shots() { return Game.Shots; }
 }
+
+#include "../Source/HellishFrontier/HFTraining.h"
+static FHFTraining Run;
+extern "C"
+{
+    void begin(int Stage,int Tour) { Run.Begin(Stage);Run.Exploring=Tour!=0; }
+    void move(float Dt,float X,float Y,float Yaw,int Sprint) { Run.Move(Dt,X,Y,Yaw,Sprint!=0); }
+    void equip(int Gun,int Sight,int Quiet) { Run.Equip(Gun,Sight,Quiet!=0); }
+    int shoot() { return Run.Fire(); }
+    void contact(int I) { Run.Hit(I); }
+    void jump() { Run.Jump(); }
+    void use() { Run.Use(); }
+    void slide() { Run.Duck(); }
+    int threat() { return Run.Threat(); }
+    void mag() { Run.Reload(); }
+    float drop(float D) { return Run.Drop(D); }
+    float drift(float D) { return Run.Drift(D); }
+
+    // Packed copy avoids relying on the platform's bool and struct layout.
+    const float* snapshot()
+    {
+        static float Values[32+6*6];
+        int P=0;
+        #define ADD(Field) Values[P++]=static_cast<float>(Run.Field)
+        ADD(Stage);ADD(Weapon);ADD(Optic);ADD(Suppressed);ADD(Hits);ADD(Goal);ADD(Shots);ADD(Rounds);
+        ADD(Health);ADD(Wave);ADD(Prompt);ADD(Status);ADD(X);ADD(Y);ADD(Z);ADD(Eye);ADD(Seconds);
+        ADD(ReloadLeft);ADD(HitLeft);ADD(Recoil);ADD(DamageLeft);ADD(Wind);ADD(Door[0]);ADD(Door[1]);
+        ADD(Slide);ADD(Accuracy());ADD(Score());ADD(Medal());ADD(Capacity());ADD(Zoom());ADD(Count());ADD(Exploring);
+        #undef ADD
+        for(int I=0;I<Run.Count();++I)
+        {
+            const FHFMark T=Run.Target(I);
+            Values[P++]=T.X;Values[P++]=T.Y;Values[P++]=T.Z;
+            Values[P++]=T.Scale;Values[P++]=T.Flash;Values[P++]=T.Alive;
+        }
+        return Values;
+    }
+}

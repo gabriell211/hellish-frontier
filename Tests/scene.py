@@ -15,16 +15,30 @@ layout = (root/'Source/HellishFrontier/HFLayout.inl').read_text()
 coords = [[float(c) for c in v.split(',')] for v in re.findall(r'FVector\(([^)]+)\)',layout)]
 assert coords == [[round(y*100,2),round(x*100,2),round(z*100,2)] for x,y,z in scene['plates']]
 assert set(scene['meshes']) == {'Stands','Palms','Hills','Carbine','Village','Outpost','Plate','Pickup'}
+folders={name:'Meshes' for name in scene['meshes']}
+for folder, file, required in [
+    ('Campus','areas.json',{'Door','Range','Course','Urban'}),
+    ('Armory','arms.json',{'SMG','Silencer','Marksman','Workshop','Bot'})
+]:
+    package=json.loads((field/folder/file).read_text())
+    assert set(package['meshes'])==required
+    for name in required:
+        folders[name]=folder
+        scene['meshes'][name]=package['meshes'][name]
+    if folder=='Campus':
+        source=(root/'Source/HellishFrontier/HFObstacles.inl').read_text()
+        for block in package['walls']:
+            assert ', '.join(f'{x:.5f}f' for x in block) in source
 total = 0
 for name,spec in scene['meshes'].items():
-    raw = zlib.decompress((field/'Meshes'/f'{name}.hfm').read_bytes())
+    raw = zlib.decompress((field/folders[name]/f'{name}.hfm').read_bytes())
     assert len(raw) == spec['bytes'] and len(raw)%96 == 0
     count = sum(m['vertices'] for m in spec['sections'])
     assert count*32 == len(raw)
     for m in spec['sections']:
         assert m['material'] in scene['materials'] and m['vertices']%3 == 0
     if name not in ('Hills','Plate'):
-        assert (field/'Meshes'/f'{name}_AO.hfm').stat().st_size == count*3
+        assert (field/folders[name]/f'{name}_AO.hfm').stat().st_size == count*3
     for v in struct.iter_unpack('<8f',raw):
         assert all(map(math.isfinite,v))
         assert .94 < v[3]*v[3]+v[4]*v[4]+v[5]*v[5] < 1.06, (name,v)
@@ -49,9 +63,23 @@ for image in ('Mantiqueira','Nuvem','Cal'):
     png(image)
 assert png('Contact') == (1024,2816,8,0)
 assert png('Abrigo') == (512,1408,8,0)
-for name in ('Shot','Hit','Reload'):
+for name in ('Course','Range','Urban','Workshop'):
+    assert png('Cover'+name)==(512,1408,8,0)
+for i in range(7):
+    assert png(f'Preview{i}')[:2]==(480,270)
+sounds={'Shot','Hit','Reload','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
+        *(f'Brief{i}' for i in range(7)),
+        *(f'Step{floor}{i}' for floor in ('Wet','Dirt','Wood','Stone') for i in (1,2))}
+audio_cpp=(root/'Source/HellishFrontier/HFAudio.cpp').read_text()
+assert set(re.findall(r'ReadClip\(TEXT\("([A-Za-z0-9]+)\.wav"\)\)',audio_cpp))==sounds
+samples=set()
+for name in sounds:
     with wave.open(str(root/'Content/AudioPCM'/(name+'.wav'))) as wav:
         assert wav.getnchannels()==1 and wav.getsampwidth()==2 and wav.getframerate()==44100
-        assert 0.3<wav.getnframes()/44100<1.5
+        assert 0.3<wav.getnframes()/44100<8.0
+        pcm=wav.readframes(wav.getnframes())
+        assert len(pcm)+44==(root/'Content/AudioPCM'/(name+'.wav')).stat().st_size
+        assert any(pcm) and pcm not in samples
+        samples.add(pcm)
 print(f"OK: {len(scene['meshes'])} meshes, {total} unique triangles, {len(scene['materials'])} materials, "
-      f"{len(surfaces)} PBR sets, three cues, six plate transforms.")
+      f"{len(surfaces)} PBR sets, {len(sounds)} audio clips and six original targets.")
