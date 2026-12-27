@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "HFImpacts.generated.h"
 
+class UDecalComponent;
+class UMaterialInterface;
 class UInstancedStaticMeshComponent;
 class UPrimitiveComponent;
 class USoundAttenuation;
@@ -60,6 +62,11 @@ private:
     TArray<TObjectPtr<UInstancedStaticMeshComponent>> Batches;
     UPROPERTY(Transient)
     TObjectPtr<USoundAttenuation> Attenuation;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> Crater;
+    TArray<TWeakObjectPtr<UDecalComponent>> Scars;
+    bool MarkWall(const FHitResult& Hit);
 
     TArray<FHFFragmentPool> Pools;
     FRandomStream Variation{4719};

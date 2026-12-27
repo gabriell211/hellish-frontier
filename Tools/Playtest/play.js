@@ -10,7 +10,7 @@ const canvas=$('field'), intro=$('intro'), hud=$('hud'), start=$('start');
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 const clips={}, keys=new Set();
 const impactClips=['Stone','Metal','Glass','Wood','Leaf','Earth','Rubber','Cloth','Water'].map(n=>'Impact'+n);
-const activeImpacts=new Set();
+const activeImpacts=new Map();
 const reloadClips=['Reload07','Reload09','Reload12'];
 let handlingSound;
 let audio,muted=false,ambience,voice,active=false,paused=false,raf=0;
@@ -30,12 +30,12 @@ async function unlock(){
   if(audio){await audio.resume();return}
   audio=new AudioContext();
   ambience=createRainSound(audio,clips);
-  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
+  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'TireLeak','GlassBreak','RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
     const response=await fetch('/Content/AudioPCM/'+n+'.wav');
     clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
 }
-function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0,delay=0){
+function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0,delay=0,position){
   if(!audio||muted||!clips[name])return;
   const src=audio.createBufferSource();
   const vol=audio.createGain();vol.gain.value=gain;
@@ -46,8 +46,9 @@ function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0,delay=0){
     cut.type='lowpass';cut.frequency.value=1750;cut.Q.value=-2;
     output.connect(cut);output=cut;
   }
-  if(pan&&audio.createStereoPanner){
+  if((pan||position)&&audio.createStereoPanner){
     const stereo=audio.createStereoPanner();stereo.pan.value=pan;
+    if(position){position.pan=stereo.pan;position.level=vol.gain}
     output.connect(stereo);output=stereo;
   }
   output.connect(vol);vol.connect(audio.destination);src.start(delay?audio.currentTime+delay:0,offset);return src;
@@ -57,19 +58,30 @@ function radio(name){
   voice=sound(name,.84);
 }
 function stopImpacts(){
-  for(const voice of activeImpacts)voice.stop();
+  for(const voice of activeImpacts.keys())voice.stop();
   activeImpacts.clear();
 }
-function impactSound(kind,hit,target,wet){
+function trackDamage(x,y,yaw){
+  for(const p of activeImpacts.values()){
+    if(!p?.pan)continue;
+    const dx=p.x-x,dy=p.y-y,d=Math.hypot(dx,dy);
+    const bearing=(Math.cos(yaw)*dx-Math.sin(yaw)*dy)/Math.max(.4,d);
+    p.pan.setTargetAtTime(.82*bearing,audio.currentTime,.045);
+    p.level.setTargetAtTime(.78/(1+.085*d),audio.currentTime,.055);
+  }
+}
+function impactSound(kind,hit,target,wet,damage){
   // Let the local report lead the sound returning from the struck surface.
-  const name='Impact'+kind[0].toUpperCase()+kind.slice(1);
+  const name=damage==='tire'?'TireLeak':damage==='glass'?'GlassBreak':
+    'Impact'+kind[0].toUpperCase()+kind.slice(1);
   const distance=hit.distance;
-  const gain=(target>=0?.38:.72)/(1+.085*distance);
-  const rate=(1+(Math.random()-.5)*.13)*(1-.055*wet);
+  const gain=(target>=0 ? .38 : damage ? .78 : .72)/(1+.085*distance);
+  const rate=damage?1+(Math.random()-.5)*.04:(1+(Math.random()-.5)*.13)*(1-.055*wet);
   const delay=.034+distance/343;
-  const source=sound(name,gain,rate,0,distance>42,0,delay);
+  const position=damage?{x:hit.point.x,y:-hit.point.z}:null;
+  const source=sound(name,gain,rate,0,distance>42,0,delay,position);
   if(source){
-    activeImpacts.add(source);
+    activeImpacts.set(source,position);
     source.onended=()=>activeImpacts.delete(source);
   }
 }
@@ -138,6 +150,7 @@ async function setup(){
   }
   function render(dt=0){
     world.frame({...p,yaw,pitch,aim,bob,step,zoom},dt);
+    if(activeImpacts.size)trackDamage(p.x,p.y,yaw);
     const mix=world.climateState();
     wet=mix.rain>.2;
     const level=active&&!muted?Math.round(10*mix.rain)*.087:0;

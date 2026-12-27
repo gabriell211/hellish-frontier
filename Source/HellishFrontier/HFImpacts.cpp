@@ -1,6 +1,8 @@
 #include "HFImpacts.h"
 
 #include "HFAudio.h"
+#include "HFPickup.h"
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/HitResult.h"
@@ -34,7 +36,7 @@ namespace HFImpact
     const FBrush Styles[] = {
         {64,{.41f,.34f,.27f},0,-1,{.72,1,1.24}},
         {96,{1.f,.39f,.044f},24000,-1,{.15,.15,6.4}},
-        {64,{.62f,.86f,.98f},345,-1,{.11,1.35,2.8}},
+        {164,{.62f,.86f,.98f},345,-1,{.11,1.35,2.8}},
         {64,{.42f,.21f,.072f},0,-1,{.31,.58,3.3}},
         {48,{.15f,.36f,.042f},0,-1,{.12,1.2,2.75}},
         {48,{.21f,.14f,.058f},0,-1,{.58,.74,1.03}},
@@ -122,6 +124,7 @@ void AHFImpacts::BeginPlay()
     Attenuation->Attenuation.AttenuationShapeExtents=FVector(320,0,0);
     Attenuation->Attenuation.FalloffDistance=11000.f;
 
+    Crater=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFCrater.M_HFCrater"));
     auto* Chip=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFChip.M_HFChip"));
     auto* Mark=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFMark.M_HFMark"));
     auto* Haze=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFMist.M_HFMist"));
@@ -156,6 +159,8 @@ void AHFImpacts::BeginPlay()
 
 void AHFImpacts::Clear()
 {
+    for (auto& Scar : Scars) if (Scar.IsValid()) Scar->DestroyComponent();
+    Scars.Reset();
     for (int32 I=0; I<Pools.Num(); ++I)
     {
         auto& Pool=Pools[I];
@@ -181,23 +186,60 @@ FHFFragment& AHFImpacts::Allocate(int32 Brush,float Lifetime,float Size)
     return Piece;
 }
 
+bool AHFImpacts::MarkWall(const FHitResult& Hit)
+{
+    if (!Crater) return false;
+    constexpr int32 Limit=128;
+    float Radius=Variation.FRandRange(4.9f,6.3f);
+    for (int32 I=0; I<Scars.Num(); ++I)
+    {
+        auto* Existing=Scars[I].Get();
+        if (Existing && Existing->GetAttachParent()==Hit.GetComponent() &&
+            FVector::DistSquared(Hit.ImpactPoint,Existing->GetComponentLocation())<.49)
+        {
+            // Chipping the same spot expands its rim without leaving two
+            // coplanar marks flickering on top of each other.
+            Radius=FMath::Min(9.f,static_cast<float>(Existing->DecalSize.Y)*1.23f);
+            Existing->DestroyComponent();
+            Scars.RemoveAt(I);
+            break;
+        }
+    }
+    FRotator Face=(-Hit.ImpactNormal).Rotation();
+    Face.Roll=Variation.FRandRange(0.f,360.f);
+    auto* Scar=UGameplayStatics::SpawnDecalAttached(Crater,FVector(.34,Radius,Radius),
+        Hit.GetComponent(),NAME_None,Hit.ImpactPoint,Face,EAttachLocation::KeepWorldPosition,0.f);
+    if (!Scar) return false;
+    Scar->SetFadeScreenSize(.0001f);
+    if (Scars.Num()>=Limit)
+    {
+        if (Scars[0].IsValid()) Scars[0]->DestroyComponent();
+        Scars.RemoveAt(0);
+    }
+    Scars.Add(Scar);
+    return true;
+}
+
 void AHFImpacts::Strike(const FHitResult& Hit,bool bTarget,bool bRaining)
 {
     using namespace HFImpact;
     if (Pools.IsEmpty() || !Hit.GetComponent()) return;
     EHFSurface Material=bTarget ? EHFSurface::Metal : SurfaceAt(Hit);
     const FVector N=Hit.ImpactNormal;
+    auto* Truck=Cast<AHFPickup>(Hit.GetActor());
+    const bool bBroken=Truck && Truck->DamagePart(Hit,Material,Attenuation);
+    const bool bCrater=Material==EHFSurface::Stone && FMath::Abs(N.Z)<.62 && MarkWall(Hit);
     if (Material==EHFSurface::Street) Material=bRaining ? EHFSurface::Water : EHFSurface::Stone;
     if (Material==EHFSurface::Roof) Material=EHFSurface::Stone;
     const int32 Brush=static_cast<int32>(Material);
     const FVector Contact=Hit.ImpactPoint+N*.19;
     constexpr float Levels[]={.43f,.71f,.79f,.62f,.54f,.58f,.52f,.41f,.41f};
     static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Sounds));
-    HFAudio::Play(this,Sounds[Brush],bTarget ? .36f : Levels[Brush],Variation.FRandRange(.945f,1.055f),
+    if (!bBroken) HFAudio::Play(this,Sounds[Brush],bTarget ? .36f : Levels[Brush],Variation.FRandRange(.945f,1.055f),
                   &Contact,Attenuation);
 
     // Store marks in component space. They follow a door when it swings open.
-    if (!bTarget && Brush!=Leaf && Brush!=Cloth)
+    if (!bTarget && !bBroken && !bCrater && Brush!=Leaf && Brush!=Cloth && !(Truck && Brush==Rubber))
     {
         const int32 Pattern=Brush==Shard ? Crack : Brush==Drop ? Ripple : Pit;
         const float Diameter=Brush==Shard ? 22.f : Brush==Drop ? 46.f : Variation.FRandRange(3.2f,5.6f);
@@ -210,7 +252,9 @@ void AHFImpacts::Strike(const FHitResult& Hit,bool bTarget,bool bRaining)
 
     FVector U,V;
     N.FindBestAxisVectors(U,V);
-    const int32 Pieces=Brush==Spark ? 13 : Brush==Drop ? 16 : Brush==Leaf ? 5 : 9;
+    const bool bShower=bBroken && Brush==Shard;
+    const bool bPane=bShower && Hit.GetComponent()->Bounds.SphereRadius>35.;
+    const int32 Pieces=bShower ? (bPane ? 68 : 18) : Brush==Spark ? 13 : Brush==Drop ? 16 : Brush==Leaf ? 5 : 9;
     for (int32 I=0; I<Pieces; ++I)
     {
         const float Angle=Variation.FRandRange(0.f,2.f*UE_PI);
@@ -220,6 +264,15 @@ void AHFImpacts::Strike(const FHitResult& Hit,bool bTarget,bool bRaining)
         auto& Shardlet=Allocate(Brush,Time*Variation.FRandRange(.61f,1.24f),Variation.FRandRange(.63f,1.39f));
         Shardlet.Origin=Contact+N*.6;
         Shardlet.Direction=Speed*(N*Variation.FRandRange(.28f,1.f)+Side*Variation.FRandRange(.22f,.89f));
+        if (bShower)
+        {
+            Shardlet.Size*=bPane ? Variation.FRandRange(1.1f,2.9f) : 1.07f;
+            Shardlet.Lifetime=Variation.FRandRange(.39f,.67f);
+            const FVector Incident=(Hit.TraceEnd-Hit.TraceStart).GetSafeNormal();
+            const float Depth=Variation.FRandRange(-.56f,1.f);
+            Shardlet.Direction=Incident*Speed*Depth+Side*Variation.FRandRange(55.f,239.f);
+            Shardlet.Direction.Z+=72.f;
+        }
         if (Brush==Spark)
         {
             const FVector Incident=(Hit.TraceEnd-Hit.TraceStart).GetSafeNormal();

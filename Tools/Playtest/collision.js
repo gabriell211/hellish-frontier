@@ -53,13 +53,19 @@ export function createTrace(){
   const center=new T.Vector2(),start=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),next=new T.Vector3();
   function prepare(mesh){
     const geo=mesh.geometry;
-    if(!geo.index&&geo.attributes.position.count>4500&&geo.groups.length&&!indexes.has(mesh))
+    if(!geo.index&&geo.attributes.position.count>4500&&geo.groups.length&&!indexes.get(mesh))
       indexes.set(mesh,spatialIndex(mesh));
+  }
+  // Wheel vertices move during deflation. Rebuild only on the next shot,
+  // never once per animation frame. Rigid movement uses matrixWorld directly.
+  function invalidate(mesh){
+    if(indexes.has(mesh))indexes.set(mesh,null);
   }
   function segment(objects){
     let nearest=null;
     for(const mesh of objects){
       if(!mesh.visible)continue;
+      if(indexes.get(mesh)===null)prepare(mesh);
       const indexed=indexes.get(mesh);
       if(indexed)indexed(ray,results);
       else mesh.raycast(ray,results);
@@ -98,5 +104,5 @@ export function createTrace(){
     }
     return null;
   }
-  return {prepare,cast};
+  return {prepare,invalidate,cast};
 }

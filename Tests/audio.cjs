@@ -33,7 +33,10 @@ const assert=require('node:assert/strict');
     await page.waitForSelector('#start:enabled');
     await page.keyboard.press('Digit7');
     await page.click('#start');
-    const wait=path=>page.waitForFunction(name=>clipsPlayed.includes(name+'.wav'),path);
+    const wait=async path=>{
+      await page.waitForFunction(name=>clipsPlayed.includes(name+'.wav'),path);
+      console.log('Heard',path);
+    };
     await wait('Brief6');
     for(const gun of ['Shot07','Shot09','Shot12']){
       await page.evaluate(()=>{
@@ -78,6 +81,19 @@ const assert=require('node:assert/strict');
       await new Promise(requestAnimationFrame);
     });
     await tap();await wait('ImpactWater');
+    await page.keyboard.press('Digit1');
+    // Aim low on the tread so that the sinking bumper won't intercept
+    // the second shot from the entrance. It mustn't start another leak.
+    const aim=([x,y])=>page.evaluate(async ([movementX,movementY])=>{
+      document.dispatchEvent(new MouseEvent('mousemove',{movementX,movementY}));
+      for(let frame=0;frame<3;frame++)await new Promise(requestAnimationFrame);
+    },[x,y]);
+    await aim([-130,38]);await tap();await wait('GlassBreak');
+    await page.waitForTimeout(350);
+    await aim([41,62]);await tap();await wait('TireLeak');
+    await page.waitForTimeout(420);
+    await aim([0,0]);await tap();await wait('ImpactRubber');
+    assert.equal(await page.evaluate(()=>clipsPlayed.filter(s=>s==='TireLeak.wav').length),1);
     await page.keyboard.press('Escape');
     assert.deepEqual(errors,[]);
     console.log('OK: Web Audio sources started:',await page.evaluate(()=>clipsPlayed));

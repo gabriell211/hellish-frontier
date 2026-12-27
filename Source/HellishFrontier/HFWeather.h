@@ -23,6 +23,7 @@ struct FHFRainPath
     float Travel;
     float Speed;
     EHFSurface Surface;
+    bool bChecked=false;
 };
 
 struct FHFDrip

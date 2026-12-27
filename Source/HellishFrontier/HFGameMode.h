@@ -6,6 +6,7 @@
 
 class AHFWeather;
 class AHFImpacts;
+class AHFPickup;
 class UPointLightComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -24,6 +25,7 @@ public:
     int32 TargetIndex(const AActor* Actor) const;
     AHFWeather* GetWeather() const;
     AHFImpacts* GetImpacts() const;
+    void ResetDamage();
 
 private:
     UPROPERTY(Transient)
@@ -46,6 +48,8 @@ private:
     TObjectPtr<AHFWeather> Weather;
     UPROPERTY(Transient)
     TObjectPtr<AHFImpacts> Impacts;
+    UPROPERTY(Transient)
+    TObjectPtr<AHFPickup> Pickup;
 
     int32 Area = INDEX_NONE;
     bool bTour = false;

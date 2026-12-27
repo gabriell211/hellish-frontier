@@ -36,6 +36,20 @@ def canopy(leaves):
     Image.fromarray(combined).save(TEX/'Canopy.png')
 
 
+def parking():
+    """First rain contact under the pickup, without the deformable vehicle."""
+    triangles = []
+    for name in ('Village', 'Outpost', 'Palms'):
+        raw = zlib.decompress((FIELD/'Meshes'/(name+'.hfm')).read_bytes())
+        triangles.append(np.frombuffer(raw,'<f4').reshape(-1,3,8)[:,:,:3])
+    # Texel origin (96,480) in the wind-projected village map.
+    y,x = np.indices((184,116),dtype='f').reshape(2,-1)
+    base = np.column_stack(((x+96.5)/32-8,(y+480.5)/32-7,x*0))
+    height = 22-Collider(triangles).cast(base-WIND*22,WIND)
+    values = np.uint8(255*np.sqrt(np.clip(height/16,0,1))+.5)
+    Image.fromarray(values.reshape(184,116)).save(TEX/'Parking.png')
+
+
 def in_bounds(p):
     projected = p[:,:2]+p[:,2:3]*WIND[:2]
     return ((abs(projected[:,0])<7.94)&(projected[:,1]>-6.98)&
@@ -163,6 +177,7 @@ def bake(area, rng):
 
 
 if __name__=='__main__':
+    parking()
     rng = np.random.default_rng(314159)
     image = np.concatenate([rows for area in AREAS for rows in bake(area,rng)])
     assert len(image)<4096

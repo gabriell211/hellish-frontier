@@ -123,8 +123,29 @@ async function main(){
   assert(straight.hit.point.distanceTo(open.hit.point)<1e-5);
 
   fx.clear();
+  // This spot on the plaster is just 2 mm above a mesh seam. The face
+  // below it is 167 entries away in the source, not the adjacent index.
+  const wall=shoot(village,[-3,5,-1.64,0],'stone');
+  const building=wall.hit.object;
+  const scar=building.children[0];
+  assert(scar.userData.center.distanceTo(wall.hit.point)<1e-6);
+  const pos=scar.geometry.attributes.position;
+  const rel=new T.Vector3();
+  let upper=false,lower=false,bore=false;
+  for(let i=0;i<pos.count;i++){
+    rel.fromBufferAttribute(pos,i).applyMatrix4(building.matrixWorld).sub(wall.hit.point);
+    assert(rel.x>=-1e-6&&rel.x<.01);
+    if(Math.hypot(rel.y,rel.z)<1e-5)bore=true;
+    if(rel.y>.02)upper=true;
+    if(rel.y<-.02)lower=true;
+  }
+  assert(upper&&lower&&bore);
+  fx.hit(wall.hit,wall.direction);
+  assert.equal(building.children.length,1);
+  assert(building.children[0].userData.force>scar.userData.force);
   for(let i=0;i<80;i++)fx.hit(open.hit,open.direction,0,i%3);
   assert.equal(open.hit.object.children.length,56);
+  assert.equal(building.children.length,1,'other marks must not evict wall damage');
   assert(fx.advance(.016));
   const chips=scene.children.find(m=>m.isInstancedMesh&&m.visible);
   assert(chips&&chips.count>0&&chips.count<=chips.instanceMatrix.count);
@@ -133,6 +154,22 @@ async function main(){
   fx.clear();
   for(const obj of stage.children)assert.equal(obj.children.length,0);
   assert(!scene.children.some(m=>m!==stage&&m.visible));
+
+  // Indexed wall panel: a corner hit must stop at both outer edges.
+  const panel=new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({name:'Cal'}));
+  ray.set(new T.Vector3(1.495,1.495,1),new T.Vector3(0,0,-1));
+  fx.hit(ray.intersectObject(panel,false)[0],ray.ray.direction);
+  const corner=panel.children[0].geometry.attributes.position;
+  for(let i=0;i<corner.count;i++){
+    assert(corner.getX(i)<=1.500001&&corner.getY(i)<=1.500001);
+  }
+  for(let i=0;i<135;i++){
+    ray.ray.origin.set(i%13*.2-1.2,Math.floor(i/13)*.2-1,1);
+    fx.hit(ray.intersectObject(panel,false)[0],ray.ray.direction);
+  }
+  assert.equal(panel.children.length,128);
+  fx.clear();
+  assert.equal(panel.children.length,0);
   console.log('Collision and impact checks passed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

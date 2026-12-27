@@ -1,6 +1,7 @@
 #include "HFWeather.h"
 #include "HFAudio.h"
 #include "HFImpacts.h"
+#include "HFVehicle.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/AudioComponent.h"
@@ -24,6 +25,39 @@ namespace
     const FVector FallDirection = FVector(0.074, 0.115, -1.).GetSafeNormal();
     const FName RainStrength(TEXT("RainStrength"));
     const FTransform HiddenBead(FQuat::Identity,FVector(0,0,-200),FVector(.001));
+
+    // Roof and pavement traces stay cached. Near the truck, recheck the last
+    // two metres just before arrival so drops follow the sinking hood and a
+    // broken window no longer splashes in empty space.
+    void CheckTruck(UWorld* World,FHFRainPath& Path,double HalfLength)
+    {
+        if (Path.Contact.Z>200. || FMath::Abs(Path.Contact.X-HFVehicle::Y*100.)>270. ||
+            FMath::Abs(Path.Contact.Y-HFVehicle::X*100.)>160.) return;
+        const FVector Top=Path.Start+FallDirection*((205.-Path.Start.Z)/FallDirection.Z);
+        const FVector Floor=Path.Start+FallDirection*((-12.-Path.Start.Z)/FallDirection.Z);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(HFTruckRain),true);
+        Query.bReturnFaceIndex=true;
+        FHitResult Hit;
+        for (int32 Attempt=0; Attempt<4; ++Attempt)
+        {
+            if (!World->LineTraceSingleByChannel(Hit,Top,Floor,ECC_Visibility,Query)) break;
+            if (Hit.GetActor() && (Hit.GetActor()->ActorHasTag(TEXT("HFPlate")) ||
+                                   Hit.GetActor()->ActorHasTag(TEXT("HFStands"))))
+            {
+                Query.AddIgnoredActor(Hit.GetActor());
+                continue;
+            }
+            Path.Contact=Hit.ImpactPoint;
+            Path.Normal=Hit.ImpactNormal;
+            Path.Travel=static_cast<float>(FVector::Dist(Path.Start,Path.Contact)-HalfLength);
+            Path.Surface=AHFImpacts::SurfaceAt(Hit);
+            return;
+        }
+        Path.Contact=Floor;
+        Path.Normal=FVector::ZeroVector;
+        Path.Travel=static_cast<float>(FVector::Dist(Path.Start,Floor)-HalfLength);
+        Path.Surface=EHFSurface::Stone;
+    }
 
     // Follow the downhill tangent to a discontinuity. Refine the rim rather
     // than spawning drips under arbitrary points in a solid roof or branch.
@@ -168,8 +202,8 @@ void AHFWeather::PrepareSurfaces()
     TMap<UMaterialInterface*,UMaterialInstanceDynamic*> Shared;
     for (AActor* Actor : Outdoors)
     {
-        UStaticMeshComponent* Part = Actor->FindComponentByClass<UStaticMeshComponent>();
-        if (!Part) continue;
+        TInlineComponentArray<UStaticMeshComponent*> Parts(Actor);
+        for (UStaticMeshComponent* Part : Parts)
         for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
         {
             UMaterialInterface* Parent = Part->GetMaterial(Slot);
@@ -528,8 +562,14 @@ void AHFWeather::Tick(float DeltaSeconds)
     {
         FHFRainPath& Path = Paths[Index];
         Path.Distance += Path.Speed*DeltaSeconds;
+        if ((Area==0 || Area==5) && !Path.bChecked && Path.Distance>=Path.Travel-24.f)
+        {
+            Path.bChecked=true;
+            CheckTruck(GetWorld(),Path,Poses[Index].GetScale3D().Z*50.);
+        }
         if (Path.Distance>=Path.Travel)
         {
+            Path.bChecked=false;
             Path.Distance = FMath::Fmod(Path.Distance,Path.Travel);
             // A drop may have landed partway through this frame. Preserve
             // the elapsed portion so that even slow frames show the right arc.

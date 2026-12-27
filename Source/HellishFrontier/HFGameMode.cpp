@@ -3,6 +3,7 @@
 #include "HFCharacter.h"
 #include "HFHUD.h"
 #include "HFImpacts.h"
+#include "HFPickup.h"
 #include "HFTraining.h"
 #include "HFWeather.h"
 #include "Components/DirectionalLightComponent.h"
@@ -54,7 +55,6 @@ namespace
         Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
         if (Name==TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
         if (Name==TEXT("Range")) Part->GetOwner()->Tags.Add(TEXT("HFRange"));
-        if (Name==TEXT("Pickup")) Part->GetOwner()->Tags.Add(TEXT("HFPickup"));
         Part->RegisterComponent();
         return Part;
     }
@@ -110,7 +110,7 @@ void AHFGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 void AHFGameMode::StartPlay()
 {
     UWorld* World = GetWorld();
-    for (const TCHAR* Name : {TEXT("Village"),TEXT("Pickup"),TEXT("Stands"),TEXT("Hills"),
+    for (const TCHAR* Name : {TEXT("Village"),TEXT("Stands"),TEXT("Hills"),
          TEXT("Palms"),TEXT("Range"),TEXT("Urban"),TEXT("Course"),TEXT("Workshop")})
         Areas.Add(FName(Name),Place(World,Name));
     Doors.Add(Place(World,TEXT("Door"),FVector(600,-380,0)));
@@ -128,6 +128,7 @@ void AHFGameMode::StartPlay()
         Lamp->RegisterComponent();
         RoomLights.Add(Lamp);
     }
+    Pickup=World->SpawnActor<AHFPickup>();
     Weather=Morning(World);
     Impacts=World->SpawnActor<AHFImpacts>();
     SelectArea(0,false);
@@ -137,17 +138,28 @@ void AHFGameMode::StartPlay()
 AHFWeather* AHFGameMode::GetWeather() const { return Weather.Get(); }
 AHFImpacts* AHFGameMode::GetImpacts() const { return Impacts.Get(); }
 
+void AHFGameMode::ResetDamage()
+{
+    if (Impacts) Impacts->Clear();
+    if (Pickup) Pickup->Restore();
+}
+
 void AHFGameMode::SelectArea(int32 Stage, bool bExplore)
 {
     Area=Stage;
     bTour=bExplore;
     const bool bVillage = Stage==0 || Stage==5;
+    if (Pickup)
+    {
+        Pickup->SetActorHiddenInGame(!bVillage);
+        Pickup->SetActorEnableCollision(bVillage);
+    }
     for (auto& Pair : Areas)
     {
         const FName Id = Pair.Key;
         const bool bShow = Id==TEXT("Hills") ||
             (bVillage && (Id==TEXT("Village") || Id==TEXT("Outpost") ||
-                          Id==TEXT("Pickup") || Id==TEXT("Palms"))) ||
+                          Id==TEXT("Palms"))) ||
             (Stage==0 && !bExplore && Id==TEXT("Stands")) ||
             ((Stage==1 || Stage==4) && Id==TEXT("Range")) ||
             (Stage==2 && Id==TEXT("Urban")) ||

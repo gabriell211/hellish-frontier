@@ -35,7 +35,7 @@ function surface(name,obj,normal,rain,uv,point){
 // Work in the hit's tangent plane, keeping relief as the third component.
 // Exported surfaces use triangle soup. The other half of a quad and adjoining
 // facets are close in its material section, even on the half-million-face trees.
-function receivers(hit,basis,radius){
+function receivers(hit,basis,radius,masonry){
   const {object,face,faceIndex}=hit,geo=object.geometry;
   const positions=geo.attributes.position,index=geo.index;
   const transform=basis.clone().invert().multiply(object.matrixWorld);
@@ -60,7 +60,9 @@ function receivers(hit,basis,radius){
       edges.push({x,y,d});
     }
     if(primary&&nearest>=radius)interior=true;
-    triangles.push({edges,z,dx:-n.x/n.z,dy:-n.y/n.z});
+    triangles.push({edges,z,dx:-n.x/n.z,dy:-n.y/n.z,
+      minX:Math.min(a.x,b.x,c.x),maxX:Math.max(a.x,b.x,c.x),
+      minY:Math.min(a.y,b.y,c.y),maxY:Math.max(a.y,b.y,c.y)});
   }
   add(point(face.a),point(face.b),point(face.c),true);
   if(!interior&&Number.isInteger(faceIndex)){
@@ -68,10 +70,23 @@ function receivers(hit,basis,radius){
     const group=geo.groups.find(g=>offset>=g.start&&offset<g.start+g.count);
     const first=group?.start||0,last=group?first+group.count:(index||positions).count;
     const corner=i=>point(index?index.getX(i):i);
-    // Limit both the search and the size of a single clipped decal.
-    for(let k=3;k<=288&&triangles.length<16;k+=3){
-      for(const j of [offset-k,offset+k]){
-        if(j>=first&&j+2<last)add(corner(j),corner(j+1),corner(j+2),false);
+    if(masonry){
+      // Facade grid rows can be hundreds of triangles apart. Search the
+      // whole material, projecting just the faces near the impact.
+      const bound=new T.Box3(new V(-radius,-radius,-.025),new V(radius,radius,.025));
+      bound.applyMatrix4(transform.clone().invert());
+      const box=new T.Box3(),p=new V();
+      for(let j=first;j+2<last&&triangles.length<96;j+=3){
+        if(j===offset)continue;
+        box.makeEmpty();
+        for(let k=j;k<j+3;k++)box.expandByPoint(p.fromBufferAttribute(positions,index?index.getX(k):k));
+        if(bound.intersectsBox(box))add(corner(j),corner(j+1),corner(j+2),false);
+      }
+    }else{
+      for(let k=3;k<=288&&triangles.length<16;k+=3){
+        for(const j of [offset-k,offset+k]){
+          if(j>=first&&j+2<last)add(corner(j),corner(j+1),corner(j+2),false);
+        }
       }
     }
   }
@@ -95,77 +110,183 @@ function clip(poly,edges){
   return poly;
 }
 
+// Exposed mortar has irregular dark patches and a fine chalky rim. Generate
+// the mottling once, then mipmap it so distant marks do not shimmer.
+function aggregate(){
+  const width=320,pixels=new Uint8Array(width*width*4);
+  const grid=Float32Array.from({length:256*256},()=>random()-.5);
+  const sample=(i,j)=>grid[(i&255)+((j&255)<<8)];
+  function grain(x,y){
+    const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j;
+    return (1-v)*((1-u)*sample(i,j)+u*sample(i+1,j))+
+      v*((1-u)*sample(i,j+1)+u*sample(i+1,j+1));
+  }
+  for(let i=0;i<width*width;i++){
+    const x=3.4*((i%width+.5)/width-.5),y=3.4*((Math.floor(i/width)+.5)/width-.5);
+    const r=Math.sqrt(x*x+y*y);
+    const coarse=grain(x*4,y*4),fine=grain(x*26,y*26),dust=random()-.5;
+    const depth=r+.38*coarse+.28*grain(x*11,y*11)+.19*fine+.084*dust;
+    // Broken aggregate between the shadowed core and the outer chalk.
+    const scatter=.93+.38*fine+.51*dust;
+    const mortar=depth<.27?12:depth<.39?43:depth<.57?91:depth<.81?151:244;
+    const value=Math.min(255,Math.round(mortar*scatter));
+    pixels[i*4]=pixels[i*4+1]=pixels[i*4+2]=value;
+    pixels[i*4+3]=depth<1.12?255:0;
+  }
+  // Untextured fracture lines and isolated paint flakes use this corner.
+  for(let i=0;i<40;i++)pixels.fill(255,4*i*width,4*(i*width+40));
+  const tex=new T.DataTexture(pixels,width,width);
+  tex.colorSpace=T.SRGBColorSpace;
+  tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.magFilter=T.LinearFilter;
+  tex.generateMipmaps=true;
+  tex.needsUpdate=true;
+  return tex;
+}
+
+// A chipped wall is built up from the dark bore, aggregate, broken render
+// and torn top coat. Its lip stands a few millimetres proud of the wall.
+// Each facet, including the narrow branches, is clipped to receiving faces.
+function crater(radial,facet,brick,granite){
+  const clay=brick?0xca7857:granite?0xc2bbb2:0xd7c0a6;
+  const chalk=brick?0xdb895f:granite?0xd3cec4:0xfdf2dd;
+  const center=new V(),steps=30,ring=[];
+  const phase=random()*tau;
+  for(let i=0;i<steps;i++){
+    const a=tau*(i+between(-.26,.26))/steps;
+    const shape=1+.14*Math.cos(3*a+phase)+.11*Math.sin(5*a-phase);
+    const bore=between(.17,.32)*shape;
+    const cut=between(.34,.67)*shape;
+    const shoulder=between(.68,.91)*shape;
+    const edge=shoulder+between(.14,.31);
+    ring.push({a,edge,
+      hole:radial(a,bore,.003),
+      inner:radial(a,cut,between(.006,.022)),
+      rim:radial(a,shoulder,between(.027,.085)),
+      flake:radial(a,edge,.002)});
+  }
+  for(let i=0;i<steps;i++){
+    const p=ring[i],q=ring[(i+1)%steps];
+    facet(center,p.hole,q.hole,clay,.46,true);
+    facet(p.hole,p.inner,q.inner,clay,.81,true);
+    facet(p.hole,q.inner,q.hole,clay,.66,true);
+    facet(p.inner,p.rim,q.rim,clay,between(.79,1.15),true);
+    facet(p.inner,q.rim,q.inner,clay,between(.71,.98),true);
+    facet(p.rim,p.flake,q.rim,chalk,between(.82,1.07),true);
+    facet(p.flake,q.flake,q.rim,chalk,between(.77,1.06),true);
+    if(random()<.42){
+      const r=p.edge+between(.06,.31);
+      facet(radial(p.a,r),radial(p.a,r+between(.036,.17)),
+        radial(p.a+.08,r+.063,.015),chalk,between(.47,1.3));
+    }
+  }
+  function split(angle,start,reach,count,width){
+    let a=angle,prev=radial(a,start,.005);
+    for(let i=0;i<count;i++){
+      const t=(i+1)/count,r=start+reach*t;
+      a+=between(-.082,.082);
+      const next=radial(a,r,.005);
+      const edge=radial(a+Math.PI*.5,width*(1-.86*t));
+      const p=prev.clone().add(edge),q=next.clone().add(edge);
+      facet(prev,p,q,0x38291e);
+      facet(prev,q,next,0x271e18);
+      if(i<2)facet(prev,next,prev.clone().sub(edge),chalk,.89);
+      if(count>3&&i===1&&random()<.5)split(a,r,reach*.47,3,width*.58);
+      prev=next;
+    }
+  }
+  for(let i=0;i<6;i++){
+    const p=ring[5*i+Math.floor(random()*5)];
+    split(p.a,p.edge-.05,between(.36,1.72),5,between(.027,.051));
+  }
+}
+
 const rims={stone:0xc5b695,wood:0xcf985d,metal:0xaab0b1,glass:0xd3eff4,
   cloth:0xb49a71,rubber:0x50494a,earth:0x765233};
-function stamp(hit,n,kind,tile,power,material){
+function stamp(hit,n,kind,tile,power,material,masonry,direction){
   const {object,point}=hit;
   const wood=kind==='wood',glass=kind==='glass',metal=kind==='metal';
-  const scale=power*between(.88,1.09);
-  const size=scale*({stone:.032,wood:.021,metal:.024,glass:.03,
+  const scale=masonry?power:power*between(.88,1.09);
+  const size=scale*({stone:masonry ? .052 : .032,wood:.021,metal:.024,glass:.03,
     cloth:.016,rubber:.015,earth:.035})[kind];
   const u=new V().crossVectors(Math.abs(n.y)<.96?up:new V(0,0,1),n).normalize();
   u.applyAxisAngle(n,wood?between(-.16,.16):tau*random());
+  // Grazing hits chip a longer oval in the direction of travel.
+  let stretch=1;
+  if(masonry&&direction.dot(n)>-.93){
+    u.copy(direction).projectOnPlane(n).normalize();
+    stretch+=.47*(1+direction.dot(n));
+  }
   const v=new V().crossVectors(n,u);
   const frame=new T.Matrix4().makeBasis(u,v,n).setPosition(point);
   const local=object.matrixWorld.clone().invert().multiply(frame);
-  const {triangles,interior}=receivers(hit,frame,size*(glass?6:wood?3.9:1.9));
-  const coords=[],colors=[],col=new T.Color();
+  const {triangles,interior}=receivers(hit,frame,size*(masonry?3.4*stretch:glass?6:wood?3.9:1.9),masonry);
+  const coords=[],colors=[],uv=[],col=new T.Color();
   const rim=tile?0xbd6c44:rims[kind];
-  const emit=(p,f)=>{
+  const emit=(p,f,texture)=>{
     const position=new V(p.x,p.y,p.z+.00016+f.z+p.x*f.dx+p.y*f.dy).applyMatrix4(local);
     coords.push(position.x,position.y,position.z);
     colors.push(col.r,col.g,col.b);
+    if(texture)uv.push(.5+p.x/(3.4*size*stretch),.5+p.y/(3.4*size));
+    else if(masonry)uv.push(0,0);
   };
-  function facet(a,b,c,tint,value=1){
+  function facet(a,b,c,tint,value=1,texture=false){
     if(coords.length>=9*1500)return;
     col.setHex(tint).multiplyScalar(value);
+    const minX=Math.min(a.x,b.x,c.x),maxX=Math.max(a.x,b.x,c.x);
+    const minY=Math.min(a.y,b.y,c.y),maxY=Math.max(a.y,b.y,c.y);
     for(const f of triangles){
+      if(f.minX>maxX||f.maxX<minX||f.minY>maxY||f.maxY<minY)continue;
       const poly=interior?[a,b,c]:clip([a,b,c],f.edges);
       for(let j=2;j<poly.length;j++){
-        emit(poly[0],f);emit(poly[j-1],f);emit(poly[j],f);
+        emit(poly[0],f,texture);emit(poly[j-1],f,texture);emit(poly[j],f,texture);
       }
     }
   }
   const steps=glass?15:metal?22:18;
   const axis=wood?1.68:1;
-  const radial=(angle,r,h=0)=>new V(size*r*Math.cos(angle),size*axis*r*Math.sin(angle),h*size);
-  const bore=[],wall=[],lip=[],outer=[];
-  for(let i=0;i<steps;i++){
-    const a=i*tau/steps;
-    const variation=metal?between(.9,1.09):between(.7,1.29);
-    bore.push(radial(a,.29*variation,.004));
-    wall.push(radial(a,.43*variation,.035));
-    lip.push(radial(a,.60*variation,between(.067,.176)));
-    outer.push(radial(a,variation*between(.9,1.13)));
-  }
-  // Small raised lip, torn paint, shadowed throat and a jagged inner bevel.
-  const origin=new V();
-  for(let i=0;i<steps;i++){
-    const j=(i+1)%steps;
-    facet(origin,bore[i],bore[j],0x080605);
-    facet(bore[i],wall[i],wall[j],0x191411);
-    facet(bore[i],wall[j],bore[j],0x100e0c);
-    facet(wall[i],lip[i],lip[j],rim,between(.13,.39));
-    facet(wall[i],lip[j],wall[j],rim,between(.1,.21));
-    if(metal||glass||random()>.15){
-      facet(lip[i],outer[i],lip[j],rim,between(.45,1.25));
-      facet(outer[i],outer[j],lip[j],rim,between(.24,.8));
+  const radial=(angle,r,h=0)=>new V(size*stretch*r*Math.cos(angle),size*axis*r*Math.sin(angle),h*size);
+  if(masonry){
+    crater(radial,facet,tile,masonry==='Pedra');
+  }else{
+    const bore=[],wall=[],lip=[],outer=[];
+    for(let i=0;i<steps;i++){
+      const a=i*tau/steps;
+      const variation=metal?between(.9,1.09):between(.7,1.29);
+      bore.push(radial(a,.29*variation,.004));
+      wall.push(radial(a,.43*variation,.035));
+      lip.push(radial(a,.60*variation,between(.067,.176)));
+      outer.push(radial(a,variation*between(.9,1.13)));
     }
-    if(glass||random()<(wood ? .45 : .22)){
-      const angle=wood?(i%2?Math.PI*.5:-Math.PI*.5)+between(-.31,.31):i*tau/steps;
-      const reach=glass?between(2.25,5.7):between(1.05,wood?2.12:1.65);
-      let prev=radial(angle,.64,.04);
-      const segments=glass?6:2;
-      for(let k=1;k<=segments;k++){
-        const r=.64+(reach-.64)*k/segments;
-        const next=radial(angle+between(-.095,.095),r,.009);
-        const width=size*(glass ? .046 : .088)*(1-.72*k/segments);
-        const edge=new V(-Math.sin(angle),Math.cos(angle),0).multiplyScalar(width);
-        const p=prev.clone().add(edge),q=next.clone().add(edge);
-        facet(prev,p,q,glass?0xe2f8ff:rim,.91);
-        facet(prev,q,next,glass?0x92c7d4:rim,.64);
-        if(glass&&k===2)facet(p,prev,radial(angle+.31,r*1.34,.009),0xb5d2da);
-        prev=next;
+    // Small raised lip, torn paint, shadowed throat and a jagged inner bevel.
+    const origin=new V();
+    for(let i=0;i<steps;i++){
+      const j=(i+1)%steps;
+      facet(origin,bore[i],bore[j],0x080605);
+      facet(bore[i],wall[i],wall[j],0x191411);
+      facet(bore[i],wall[j],bore[j],0x100e0c);
+      facet(wall[i],lip[i],lip[j],rim,between(.13,.39));
+      facet(wall[i],lip[j],wall[j],rim,between(.1,.21));
+      if(metal||glass||random()>.15){
+        facet(lip[i],outer[i],lip[j],rim,between(.45,1.25));
+        facet(outer[i],outer[j],lip[j],rim,between(.24,.8));
+      }
+      if(glass||random()<(wood ? .45 : .22)){
+        const angle=wood?(i%2?Math.PI*.5:-Math.PI*.5)+between(-.31,.31):i*tau/steps;
+        const reach=glass?between(2.25,5.7):between(1.05,wood?2.12:1.65);
+        let prev=radial(angle,.64,.04);
+        const segments=glass?6:2;
+        for(let k=1;k<=segments;k++){
+          const r=.64+(reach-.64)*k/segments;
+          const next=radial(angle+between(-.095,.095),r,.009);
+          const width=size*(glass ? .046 : .088)*(1-.72*k/segments);
+          const edge=new V(-Math.sin(angle),Math.cos(angle),0).multiplyScalar(width);
+          const p=prev.clone().add(edge),q=next.clone().add(edge);
+          facet(prev,p,q,glass?0xe2f8ff:rim,.91);
+          facet(prev,q,next,glass?0x92c7d4:rim,.64);
+          if(glass&&k===2)facet(p,prev,radial(angle+.31,r*1.34,.009),0xb5d2da);
+          prev=next;
+        }
       }
     }
   }
@@ -173,6 +294,7 @@ function stamp(hit,n,kind,tile,power,material){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  if(masonry)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.computeVertexNormals();
   const mark=new T.Mesh(geo,material);
   mark.raycast=ignore;
@@ -264,7 +386,7 @@ const profiles={
   earth:[17,0x71573a,.012,1.25,2.5],
   water:[23,0xa7dbe7,.005,2.1,3.55]
 };
-const limits={bits:240,streaks:144,smoke:80,marks:56};
+const limits={bits:240,streaks:144,smoke:80,marks:56,walls:128};
 function instanced(scene,geo,mat,limit){
   const batch=new T.InstancedMesh(geo,mat,limit);
   batch.raycast=ignore;batch.frustumCulled=false;batch.visible=false;
@@ -280,10 +402,11 @@ function remove(mark){
 }
 
 export function createImpacts(scene){
-  const marks=[],bits=[],streaks=[],smoke=[];
+  const marks=[],walls=[],bits=[],streaks=[],smoke=[];
   const common={vertexColors:true,flatShading:true,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1};
   const matte=new T.MeshStandardMaterial({...common,roughness:.92});
+  const plaster=new T.MeshStandardMaterial({...common,roughness:1,map:aggregate(),alphaTest:.47});
   const dent=new T.MeshStandardMaterial({...common,roughness:.46,metalness:.59});
   const crack=new T.MeshStandardMaterial({...common,roughness:.17,metalness:.18});
   const chips=instanced(scene,new T.OctahedronGeometry(1),
@@ -296,7 +419,7 @@ export function createImpacts(scene){
   const store=(list,max,p)=>{if(list.length===max)list.shift();list.push(p)};
   let dirty=false;
 
-  function hit(contact,direction,rain=0,gun=0){
+  function hit(contact,direction,rain=0,gun=0,damage=null){
     if(!contact?.face||!contact.object?.geometry||!direction)return null;
     const {object,point,face}=contact;
     const mat=Array.isArray(object.material)?object.material[face.materialIndex]:object.material;
@@ -304,16 +427,30 @@ export function createImpacts(scene){
     const n=face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(object.matrixWorld));
     if(n.lengthSq()<.9)return null;
     if(n.dot(direction)>0)n.negate();
-    const kind=surface(name,object,n,rain,contact.uv,point);
+    // Chrome highlights model the fine fluting on the breakable lenses.
+    const kind=damage==='glass'?'glass':surface(name,object,n,rain,contact.uv,point);
     if(!kind)return null;
     const tile=kind==='stone'&&(name==='Telha'||name==='Barro');
     const metal=kind==='metal',glass=kind==='glass',water=kind==='water';
     const power=[1,.82,1.36][gun]??1;
-    if(kind!=='leaf'&&!water&&object.name!=='Bot'&&object.name!=='Plate'){
-      const mark=stamp(contact,n,kind,tile,power,metal?dent:glass?crack:matte);
+    const masonry=kind==='stone'&&Math.abs(n.y)<.62&&name!=='Telha'&&name!=='Rua'?name:null;
+    if(!contact.skipMark&&kind!=='leaf'&&!water&&object.name!=='Bot'&&object.name!=='Plate'){
+      const pool=masonry?walls:marks,limit=masonry?limits.walls:limits.marks;
+      // A second hit in the same bore widens the spall. Replace the old
+      // surface instead of stacking coplanar fragments that fight for depth.
+      const old=masonry?walls.find(m=>m.parent===object&&m.userData.center.distanceToSquared(point)<.000049):null;
+      const force=old?Math.min(1.8,Math.max(power,old.userData.force)+.14):power;
+      const material=masonry?plaster:metal?dent:glass?crack:matte;
+      const mark=stamp(contact,n,kind,tile,force,material,masonry,direction);
       if(mark){
-        if(marks.length===limits.marks)remove(marks.shift());
-        marks.push(mark);
+        if(old)remove(walls.splice(walls.indexOf(old),1)[0]);
+        if(masonry){
+          mark.userData.center=point.clone();
+          mark.userData.force=force;
+          mark.receiveShadow=true;
+        }
+        if(pool.length===limit)remove(pool.shift());
+        pool.push(mark);
       }
     }
 
@@ -330,13 +467,13 @@ export function createImpacts(scene){
         .addScaledVector(reflection,ricochet).normalize().multiplyScalar(speed);
     }
     const [amount,base,radius,length,speed]=profiles[kind];
-    const tint=tile?0xbf6741:base;
+    const tint=tile?0xbf6741:masonry?(name==='Pedra'?0x9f978a:0xe8d9bc):base;
     const start=point.clone().addScaledVector(n,.006);
-    for(let j=0;j<Math.round(amount*power);j++){
+    for(let j=0;j<Math.round((amount+(masonry?7:0))*power);j++){
       const velocity=launch(speed*between(.31,1.43),between(.16,1.14),water ? .22 : .57);
       const tumbled=new V().randomDirection();
       const col=new T.Color(tint);
-      if(mat?.color&&!glass&&!water)col.lerp(mat.color,between(.1,.45));
+      if(mat?.color&&!glass&&!water)col.lerp(mat.color,masonry&&j%3===0 ? .91 : between(.1,.45));
       col.multiplyScalar(between(.52,1.26));
       store(bits,limits.bits,{at:start.clone(),velocity,age:0,life:between(.27,.69),
         size:radius*between(.49,1.4)*power,length:length*between(.74,1.32),
@@ -432,7 +569,8 @@ export function createImpacts(scene){
   }
   function clear(){
     for(const mark of marks)remove(mark);
-    marks.length=bits.length=streaks.length=smoke.length=0;
+    for(const scar of walls)remove(scar);
+    walls.length=marks.length=bits.length=streaks.length=smoke.length=0;
     chips.visible=sparks.visible=false;
     chips.count=sparks.count=0;
     drawSmoke(smoke);

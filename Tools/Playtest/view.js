@@ -1,6 +1,8 @@
 import * as T from '/node_modules/three/build/three.module.js';
 import {createImpacts} from './impacts.js';
 import {createTrace} from './collision.js';
+import {createDamage} from './damage.js';
+import {movableCover} from './raincover.js';
 import {createRig} from './handling.js';
 import {makeWeather} from './weather.js';
 import {wetRoad,coatedGlass,haze as scatter} from './optics.js';
@@ -284,9 +286,15 @@ export async function view(canvas, progress) {
     covers[area]=map;
   }));
   const weather=makeWeather(scene,covers.Village);
-  await weather.loadRunoff();
+  const [parking]=await Promise.all([loader.loadAsync('/Field/Textures/Parking.png'),weather.loadRunoff()]);
+  const canopy=weather.cover.value;
+  let repaintCover,coverDirty=false,coverAge=0;
   const impacts=createImpacts(scene);
   const trace=createTrace();
+  const truck=createDamage(scene,objects.Pickup,()=>{
+    trace.invalidate(objects.Pickup);
+    coverDirty=true;
+  });
   for(const mesh of [...Object.values(objects),...doors,...bots])if(mesh.name!=='Hills')trace.prepare(mesh);
   const reflections=wetRoad(renderer,scene,mats.Rua,weapon,weather);
   const coating=coatedGlass(weapon,panorama);
@@ -414,6 +422,8 @@ export async function view(canvas, progress) {
     fixtures[area].forEach((p,i)=>lamps[i].position.set(...p));
     weather.location(area,covers[area]);
     impacts.clear();
+    truck.clear();
+    coverDirty=false;coverAge=0;
     for(const d of doors){d.visible=index===2;d.rotation.z=0}
     for(const m of [...bots,...plates,...posts])m.visible=false;
     targets=index===5?bots:plates;
@@ -480,8 +490,9 @@ export async function view(canvas, progress) {
     const u=Math.floor((x+y*.16+8)*img.width/16);
     const v=Math.floor((-z+y*.05+7)*img.height/44);
     if(u<0||u>=img.width||v<0||v>=img.height)return 0;
-    ctx.drawImage(img,u,v,1,1,0,0,1,1);
-    const h=16*(ctx.getImageData(0,0,1,1).data[0]/255)**2;
+    if(!img.data)ctx.drawImage(img,u,v,1,1,0,0,1,1);
+    const code=img.data?img.data[v*img.width+u]:ctx.getImageData(0,0,1,1).data[0];
+    const h=16*(code/255)**2;
     return weather.rain.value*(1-T.MathUtils.smoothstep(h-y,.15,1.12));
   }
   function shoot(core,onImpact){
@@ -490,8 +501,13 @@ export async function view(canvas, progress) {
     const {hit,direction}=contact;
     const target=hit.object.userData.index??-1;
     const wet=exposure(hit.point);
-    const kind=impacts.hit(hit,direction,wet,gun);
-    if(kind)onImpact?.(kind,hit,target,wet);
+    const damage=hit.object===objects.Pickup?truck.hit(hit,direction):null;
+    const kind=impacts.hit(hit,direction,wet,gun,damage);
+    if(damage){
+      renderer.shadowMap.needsUpdate=true;
+      reflections.reset();
+    }
+    if(kind)onImpact?.(kind,hit,target,wet,damage);
     state=null;
     return target;
   }
@@ -508,12 +524,33 @@ export async function view(canvas, progress) {
   }
   resize();
 
+  let wasMoving=false,shadowAge=0;
   function frame(p,seconds=0){
     if(p.marks)sync(p);
     const change=updateSky(seconds);
     const debris=impacts.advance(seconds);
+    const moving=truck.advance(seconds);
+    if(coverDirty&&weather.rain.value>0&&area==='Village'){
+      coverAge+=seconds;
+      if(!moving||coverAge>=.12||weather.cover.value===canopy){
+        repaintCover??=movableCover(objects.Pickup,canopy,parking);
+        weather.cover.value=repaintCover();
+        coverDirty=false;coverAge=0;
+      }
+    }
+    // Limit costly secondary views during suspension travel. Always refresh
+    // once at rest so the parked truck's shadow and reflection stay aligned.
+    if(moving||wasMoving){
+      shadowAge+=seconds;
+      if(!moving||shadowAge>=.15){
+        renderer.shadowMap.needsUpdate=true;
+        reflections.reset();
+        shadowAge=0;
+      }
+      wasMoving=moving;
+    }
     const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,canvas.width,canvas.height].join('|');
-    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!weather.rain.value)return;
+    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!moving&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil}=p;
     camera.position.set(x,(p.eye??1.64)+z,-y);

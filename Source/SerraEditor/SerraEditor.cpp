@@ -1,6 +1,7 @@
 // Import the Blender source bake once, on first opening in the editor.
 // Cooked games only reference the resulting native Unreal assets.
 #include "CoreMinimal.h"
+#include "HFVehicle.h"
 #include "HAL/FileManager.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialExpression.h"
@@ -13,6 +14,7 @@
 #include "ImageUtils.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
@@ -122,6 +124,54 @@ static bool MakeRainMaterial()
     Fade->ConstB = .245f;
     Mat->GetEditorOnlyData()->EmissiveColor.Connect(0,Streak);
     Mat->GetEditorOnlyData()->Opacity.Connect(0,Fade);
+    Mat->PostEditChange();
+    return Save(Mat);
+}
+
+// Project only a few millimetres into the hit plane. Unlike a floating quad
+// the gouge then stops at a corner, a window opening or the end of a wall.
+static bool MakeCraterMaterial()
+{
+    bool bExists;
+    UMaterial* Mat=GetAsset<UMaterial>(TEXT("M_HFCrater"),bExists);
+    if (!Mat || bExists) return Mat!=nullptr;
+    Mat->MaterialDomain=MD_DeferredDecal;
+    Mat->BlendMode=BLEND_Translucent;
+    auto* Data=Mat->GetEditorOnlyData();
+    auto* UV=Node<UMaterialExpressionTextureCoordinate>(Mat,-880,0);
+    auto* Stamp=Node<UMaterialExpressionCustom>(Mat,-600,80);
+    Stamp->OutputType=CMOT_Float4;
+    Stamp->Inputs.SetNum(1);
+    Stamp->Inputs[0].InputName=TEXT("StampUV");
+    Stamp->Inputs[0].Input.Connect(0,UV);
+    Stamp->Code=TEXT(R"(
+        float2 p=2.0*StampUV-1.0;
+        float r=length(p);
+        float a=atan2(p.y,p.x+0.00001);
+        float chips=0.11*sin(a*7.0)+0.08*cos(a*11.0)+0.055*sin(a*27.0);
+        float grit=frac(52.982*frac(dot(floor(p*56.0),float2(0.0671,0.00584))));
+        float rim=r*(1.0+chips)+0.033*(grit-0.5);
+        float core=smoothstep(0.15,0.31,rim);
+        float lip=smoothstep(0.29,0.50,rim);
+        float3 base=lerp(float3(0.009,0.006,0.004),float3(0.23,0.16,0.10),core);
+        base=lerp(base,float3(0.57,0.49,0.37),lip);
+        base*=0.60+0.46*grit+0.21*sin(a*3.0);
+        float split=abs(sin(4.5*a+1.8*r+0.38*cos(23.0*r+3.0*a)));
+        float hairline=1.0-smoothstep(0.008,0.036,split*r);
+        float crack=hairline*smoothstep(0.39,0.52,rim)*(1.0-smoothstep(0.69,0.98,r));
+        float alpha=max(crack,1.0-smoothstep(0.55,0.67,rim));
+        return float4(base*(1.0-0.91*crack),alpha);
+    )");
+    auto* RGB=Node<UMaterialExpressionComponentMask>(Mat,-280,-50);
+    RGB->R=RGB->G=RGB->B=true;
+    RGB->A=false;
+    RGB->Input.Connect(0,Stamp);
+    auto* Alpha=Node<UMaterialExpressionComponentMask>(Mat,-280,140);
+    Alpha->R=Alpha->G=Alpha->B=false;
+    Alpha->A=true;
+    Alpha->Input.Connect(0,Stamp);
+    Data->BaseColor.Connect(0,RGB);
+    Data->Opacity.Connect(0,Alpha);
     Mat->PostEditChange();
     return Save(Mat);
 }
@@ -339,14 +389,80 @@ static UMaterial* MakeMaterial(const FString& Name, const FObject& Spec,
     return Save(Mat) ? Mat : nullptr;
 }
 
-static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& Spec,
-                     const TMap<FString,UMaterial*>& Mats)
+// The source is a single material-sorted triangle soup. Split it in the
+// editor so a packaged build can actually remove individual collision bodies.
+// Each triangle is assigned as a unit; a panel cannot leak into the next part.
+struct FTruckFace
 {
+    HFVehicle::FPoint Cab[3]{};
+    int32 Part=HFVehicle::Body;
+    int32 Copies=1;
+
+    void Read(const FString& Material,const float* Data)
+    {
+        for (int32 I=0; I<3; ++I)
+        {
+            const float* V=Data+I*8;
+            Cab[I]=HFVehicle::ToCab(V[0],V[1],V[2]);
+        }
+        const bool Right=Cab[0].X>0;
+        if (Material==TEXT("Parabrisa"))
+            Part=FMath::Abs(Cab[0].X)<.85 ? HFVehicle::Windshield :
+                 (Right ? HFVehicle::MirrorR : HFVehicle::MirrorL);
+        else if (Material==TEXT("Vidro")) Part=HFVehicle::RearWindow;
+        else if (Material==TEXT("Lanterna")) Part=Right ? HFVehicle::TailR : HFVehicle::TailL;
+        else if (Material==TEXT("Lente") || (Material==TEXT("Cromo") && IsLampRib()))
+            Part=Right ? HFVehicle::LampR : HFVehicle::LampL;
+        else if (Material==TEXT("Lata"))
+        {
+            if (HFVehicle::RearPanel(Cab[0]) && HFVehicle::RearPanel(Cab[1]) &&
+                HFVehicle::RearPanel(Cab[2])) Copies=4;
+        }
+        else
+        {
+            const int32 Index=HFVehicle::AtWheel(Cab[0]);
+            if (Index>=0 && HFVehicle::AtWheel(Cab[1])==Index && HFVehicle::AtWheel(Cab[2])==Index)
+            {
+                // Mirror the same canonical wheel with a half-turn in game.
+                Part=Index==2 ? HFVehicle::Wheel : INDEX_NONE;
+            }
+        }
+    }
+
+    bool IsLampRib() const
+    {
+        for (const auto& P : Cab)
+            if (FMath::Abs(FMath::Abs(P.X)-.706)>.096 || P.Y>=-2.155 ||
+                FMath::Abs(P.Z-.792)>.096) return false;
+        return true;
+    }
+
+    FVector3f Position(const float* V,int32 Corner,int32 Copy,int32 Step) const
+    {
+        if (Copies==1 && Part!=HFVehicle::Wheel) return FVector3f(V[1],V[0],V[2])*100.f;
+        const auto P=Part==HFVehicle::Wheel ? HFVehicle::WheelVertex(Cab[Corner],Step) :
+            HFVehicle::RearRail(Cab[Corner],Copy);
+        return FVector3f(float(P.Y),float(P.X),float(P.Z))*100.f;
+    }
+};
+
+static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& Spec,
+                     const TMap<FString,UMaterial*>& Mats,int32 Part=INDEX_NONE,int32 Step=0)
+{
+    if (Name==TEXT("Pickup") && Part==INDEX_NONE)
+    {
+        for (int32 I=0; I<HFVehicle::Count; ++I)
+            for (int32 J=0; J<=(I==HFVehicle::Wheel ? HFVehicle::Steps : 0); ++J)
+                if (!MakeMesh(Folder,Name,Spec,Mats,I,J)) return false;
+        return true;
+    }
+    const bool bVehicle=Part!=INDEX_NONE;
     bool bExists;
     // Keep previous V03 packages intact. The panoramic dome and the silencer
     // with rotation marks have changed since the initial import.
     const bool bHills=Name==TEXT("Hills");
-    const FString AssetName = bHills ? TEXT("SM_Hills_Panorama") :
+    const FString AssetName = bVehicle ? FString::Printf(TEXT("SM_%s_%02d"),
+        ANSI_TO_TCHAR(HFVehicle::Names[Part]),Step) : bHills ? TEXT("SM_Hills_Panorama") :
         Name==TEXT("Silencer") ? TEXT("SM_Silencer_Threaded") : TEXT("SM_")+Name;
     UStaticMesh* Mesh = GetAsset<UStaticMesh>(AssetName,bExists);
     if (!Mesh || bExists) return Mesh != nullptr;
@@ -366,7 +482,7 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
         if (!FFileHelper::LoadFileToArray(Tones,*File) || Tones.Num() != Bytes/32*3) return false;
     }
     FStaticMeshSourceModel& Source = Mesh->AddSourceModel();
-    Source.BuildSettings.bRecomputeNormals = false;
+    Source.BuildSettings.bRecomputeNormals = Part==HFVehicle::Wheel;
     Source.BuildSettings.bRecomputeTangents = true;
     Source.BuildSettings.bGenerateLightmapUVs = false;
     Source.BuildSettings.bUseFullPrecisionUVs = true;
@@ -389,45 +505,61 @@ static bool MakeMesh(const FString& Folder, const FString& Name, const FObject& 
         const int32 Count = Section->GetIntegerField(TEXT("vertices"));
         if (Count < 3 || Count%3 || Count > (Raw.Num()-Offset)/8 || !Mats.Contains(Key)) return false;
         const FName Slot(*Key);
-        Mesh->GetStaticMaterials().Add(FStaticMaterial(Mats[Key],Slot,Slot));
-        const FPolygonGroupID Group = Desc.CreatePolygonGroup();
-        Slots[Group] = Slot;
-        for (int32 i=0; i<Count; i+=3)
+        FPolygonGroupID Group;
+        bool bHasFaces=false;
+        for (int32 i=0; i<Count; i+=3, Offset+=24)
         {
-            Corners.Reset();
-            for (int32 c=0; c<3; ++c, Offset+=8)
+            FTruckFace Face;
+            if (bVehicle)
             {
-                const float* V = &Raw[Offset];
-                const FVertexID Id = Desc.CreateVertex();
-                // Blender Y-forward to Unreal X-forward also flips handedness.
-                Points[Id] = FVector3f(V[1],V[0],V[2])*100.f;
-                const FVertexInstanceID Corner = Desc.CreateVertexInstance(Id);
-                Normals[Corner] = FVector3f(V[4],V[3],V[5]);
-                const int32 C = Offset/8*3;
-                UV.Set(Corner,0,FVector2f(V[6],V[7]));
-                if (bHills)
-                {
-                    // V is still in Blender metres, before the Unreal axis swap.
-                    UV.Set(Corner,1,FVector2f(.5f+.23f*V[0]/175.f,.5f-.43f*V[1]/175.f));
-                    const float Radius=FMath::Max(1.f,FMath::Sqrt(V[0]*V[0]+V[1]*V[1]));
-                    const float Front=(.2024f*V[0]+.9793f*V[1])/Radius;
-                    const float Weight=FMath::SmoothStep(.01f,.145f,V[7])*FMath::SmoothStep(.39f,.64f,Front);
-                    Colors[Corner]=FVector4f(1,1,1,Weight);
-                }
-                else
-                {
-                    Colors[Corner] = Tones.IsEmpty() ? FVector4f(1,1,1,1) :
-                        FVector4f(Tones[C]/255.f,Tones[C+1]/255.f,Tones[C+2]/255.f,1.f);
-                }
-                Corners.Add(Corner);
+                Face.Read(Key,&Raw[Offset]);
+                if (Face.Part!=Part) continue;
             }
-            Desc.CreateTriangle(Group,Corners);
+            if (!bHasFaces)
+            {
+                Mesh->GetStaticMaterials().Add(FStaticMaterial(Mats[Key],Slot,Slot));
+                Group=Desc.CreatePolygonGroup();
+                Slots[Group]=Slot;
+                bHasFaces=true;
+            }
+            for (int32 Copy=0; Copy<Face.Copies; ++Copy)
+            {
+                Corners.Reset();
+                for (int32 c=0; c<3; ++c)
+                {
+                    const float* V = &Raw[Offset+c*8];
+                    const FVertexID Id = Desc.CreateVertex();
+                    // Blender Y-forward to Unreal X-forward also flips handedness.
+                    Points[Id] = Face.Position(V,c,Copy,Step);
+                    const FVertexInstanceID Corner = Desc.CreateVertexInstance(Id);
+                    Normals[Corner] = FVector3f(V[4],V[3],V[5]);
+                    const int32 C = (Offset/8+c)*3;
+                    UV.Set(Corner,0,FVector2f(V[6],V[7]));
+                    if (bHills)
+                    {
+                        // V is still in Blender metres, before the Unreal axis swap.
+                        UV.Set(Corner,1,FVector2f(.5f+.23f*V[0]/175.f,.5f-.43f*V[1]/175.f));
+                        const float Radius=FMath::Max(1.f,FMath::Sqrt(V[0]*V[0]+V[1]*V[1]));
+                        const float Front=(.2024f*V[0]+.9793f*V[1])/Radius;
+                        const float Weight=FMath::SmoothStep(.01f,.145f,V[7])*FMath::SmoothStep(.39f,.64f,Front);
+                        Colors[Corner]=FVector4f(1,1,1,Weight);
+                    }
+                    else
+                    {
+                        Colors[Corner] = Tones.IsEmpty() ? FVector4f(1,1,1,1) :
+                            FVector4f(Tones[C]/255.f,Tones[C+1]/255.f,Tones[C+2]/255.f,1.f);
+                    }
+                    Corners.Add(Corner);
+                }
+                Desc.CreateTriangle(Group,Corners);
+            }
         }
     }
-    if (Offset != Raw.Num()) return false;
+    if (Offset!=Raw.Num() || Mesh->GetStaticMaterials().IsEmpty()) return false;
     Mesh->CommitMeshDescription(0);
     Mesh->CreateBodySetup();
     Mesh->GetBodySetup()->CollisionTraceFlag = CTF_UseComplexAsSimple;
+    if (bVehicle) Mesh->GetBodySetup()->bDoubleSidedGeometry=true;
     TArray<FText> Errors;
     Mesh->Build(true, &Errors);
     for (const FText& Error : Errors)
@@ -447,7 +579,7 @@ static bool Import()
         !Scene.IsValid() || Scene->GetIntegerField(TEXT("version")) != 1) return false;
     TMap<FString,UTexture2D*> Maps;
     TMap<FString,UMaterial*> Materials;
-    if (!MakeRainMaterial()) return false;
+    if (!MakeRainMaterial() || !MakeCraterMaterial()) return false;
     if (!MakeImpactMaterial(TEXT("M_HFChip"),BLEND_Opaque) ||
         !MakeImpactMaterial(TEXT("M_HFMark"),BLEND_Masked) ||
         !MakeImpactMaterial(TEXT("M_HFMist"),BLEND_Translucent)) return false;

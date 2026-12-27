@@ -168,7 +168,7 @@ void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 {
     StopHandlingSound();
     if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>())
-        if (auto* Effects=Mode->GetImpacts()) Effects->Clear();
+        Mode->ResetDamage();
     Session.Begin(Stage);
     Session.Exploring=bTour;
     bTrigger=bWantsAim=bWantsSprint=bImproved=bFinalized=bHelp=false;

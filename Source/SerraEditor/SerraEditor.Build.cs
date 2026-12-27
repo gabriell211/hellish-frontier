@@ -6,7 +6,7 @@ public class SerraEditor : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "AssetRegistry", "MeshDescription",
+            "Core", "CoreUObject", "Engine", "HellishFrontier", "AssetRegistry", "MeshDescription",
             "StaticMeshDescription", "UnrealEd", "Json", "ImageCore", "ImageWrapper"
         });
     }
