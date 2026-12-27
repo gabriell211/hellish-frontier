@@ -1,6 +1,7 @@
 """Bake local sky visibility, aging and diffuse colour variation at mesh corners.
-Run after bake.py. Requires embreex and NumPy. No image source required.
+Run after bake.py. Requires embreex, SciPy, Pillow and NumPy. No image source required.
 """
+import skylight
 import zlib
 import json
 from pathlib import Path
@@ -37,7 +38,7 @@ def visibility(accel, data, count, reach, bias):
     return f/count
 
 
-def bake(targets,reach,bias,samples):
+def bake(targets,reach,bias,samples,sky=None):
     bvh=rtcore_scene.EmbreeScene()
     soup=np.ascontiguousarray(np.concatenate([mesh[key][:,:3] for key in targets]).reshape(-1,3,3))
     geom=TriangleMesh(bvh,soup)
@@ -72,10 +73,25 @@ def bake(targets,reach,bias,samples):
                 v=np.sin(x*5+y*1.3)+np.sin(z*8+x)
                 rgb *= 1+v[:,None]*np.array([.117,.077,.037])
             offset=end
-        (folder/(key+'_AO.hfm')).write_bytes(np.uint8(np.clip(shade,0,1)*255+.5).tobytes())
+        local = np.uint8(np.clip(shade,0,1)*255+.5)
+        if sky is not None:
+            colours = local.astype(np.float32)/255
+            skylight.modulate(sky,key,data,colours)
+            offset = 0
+            for sec in scene['meshes'][key]['sections']:
+                end = offset+sec['vertices']
+                # The road uses a texture to retain shadows between distant vertices.
+                if sec['material']=='Rua':
+                    colours[offset:end]=1
+                offset=end
+            local = np.uint8(np.clip(colours,0,1)*255+.5)
+        local.tofile(folder/(key+'_AO.hfm'))
         print(key,len(ao)*samples,'rays',flush=True)
 
 
 if __name__=='__main__':
-    bake(['Village','Pickup','Outpost','Palms','Stands'],1.85,.0045,28)
+    import ground
+    sky = skylight.probe(mesh)
+    bake(['Village','Pickup','Outpost','Palms','Stands'],1.85,.0045,28,sky)
     bake(['Carbine'],.17,.00016,36)
+    ground.bake(sky)

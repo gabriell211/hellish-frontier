@@ -17,7 +17,8 @@ const route=[
   ['Igreja',-.94,27.99,.17,.416],
   ['Escada',.53,32.47,-.072,-.132],
   ['Entrada',.21,-1.34,Math.PI,.184],
-  ['Retorno',1.79,30.2,Math.PI+.04,.062]
+  ['Retorno',1.79,30.2,Math.PI+.04,.062],
+  ['Entardecer',0,0,-.048,.059,true,true]
 ];
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
@@ -38,16 +39,17 @@ async function main(){
       const {view}=await import('/view.js');
       window.world=await view(document.querySelector('canvas'),()=>{});
     });
-    for(const [name,x,y,yaw,pitch,training=false] of route){
+    for(const [name,x,y,yaw,pitch,training=false,sunset=false] of route){
       if(process.argv.length>2&&!process.argv.slice(2).includes(name))continue;
-      await page.evaluate(([x,y,yaw,pitch,training])=>{
+      await page.evaluate(([x,y,yaw,pitch,training,sunset])=>{
+        if(sunset!==Boolean(window.warm)){world.lighting();window.warm=sunset}
         if(training!==window.showPlates){
           world.training(training);
           world.showWeapon(training);
           window.showPlates=training;
         }
         world.frame({x,y,z:0,pitch,yaw,aim:0,bob:0,step:0,recoil:0,reload:0});
-      },[x,y,yaw,pitch,training]);
+      },[x,y,yaw,pitch,training,sunset]);
       await page.screenshot({path:resolve(out,name+'.png')});
       console.log(name);
     }

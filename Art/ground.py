@@ -2,7 +2,7 @@
 
 The map is linear ambient visibility on z=0. Columns run west to east
 (-8..8 m), rows from the gate towards the chapel (-7..37 m).
-Run with Python 3, NumPy, Pillow and SciPy.
+Called by occlusion.py. Run with Python 3, NumPy, Pillow, SciPy and embreex.
 """
 from pathlib import Path
 import json
@@ -68,7 +68,8 @@ def clipped(tris, height, below=True):
     return np.concatenate(pieces)
 
 
-def bake():
+def bake(sky):
+    import skylight
     tris = clipped(occluders(), 0., below=False)
     blocked = np.zeros(SIZE[::-1], np.uint16)
     # Cosine-weighted hemisphere. Each sample is a parallel projection of
@@ -92,10 +93,13 @@ def bake():
         blocked += np.asarray(mask)
     occlusion = gaussian_filter(blocked.astype(np.float32) / SAMPLES, sigma=1.15)
     pixels = np.rint(255 * (1 - .94 * occlusion)).astype(np.uint8)
+    pixels = np.uint8(skylight.ground(sky,PPM,SIZE)*pixels+.5)
     result = FIELD / 'Textures' / 'Contact.png'
     Image.fromarray(pixels).save(result, optimize=True)
     print(f'{result.name} {SIZE[0]}x{SIZE[1]} • {len(tris)} input triangles, {SAMPLES} samples')
 
 
 if __name__ == '__main__':
-    bake()
+    import skylight
+    from occlusion import mesh
+    bake(skylight.probe(mesh))
