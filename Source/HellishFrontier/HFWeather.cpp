@@ -1,5 +1,6 @@
 #include "HFWeather.h"
 #include "HFAudio.h"
+#include "HFImpacts.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/AudioComponent.h"
@@ -23,6 +24,54 @@ namespace
     const FVector FallDirection = FVector(0.074, 0.115, -1.).GetSafeNormal();
     const FName RainStrength(TEXT("RainStrength"));
     const FTransform HiddenBead(FQuat::Identity,FVector(0,0,-200),FVector(.001));
+
+    // Follow the downhill tangent to a discontinuity. Refine the rim rather
+    // than spawning drips under arbitrary points in a solid roof or branch.
+    bool TraceDrip(UWorld* World,const FCollisionQueryParams& Query,const FHFRainPath& Source,
+                   FRandomStream& Stream,FHFDrip& Out)
+    {
+        const bool bTile=Source.Surface==EHFSurface::Roof;
+        const FVector Up=FVector::UpVector;
+        FVector Downhill=Source.Normal.GetSafeNormal2D();
+        if (Downhill.IsNearlyZero())
+            Downhill=FRotator(0,Stream.FRandRange(-180.f,180.f),0).Vector();
+        const double Step=bTile ? 29. : 5.5;
+        const double Gap=bTile ? 39. : 10.;
+        FVector Rim=Source.Contact;
+        const auto Probe=[&](const FVector& P,FHitResult& Result)
+        {
+            return World->LineTraceSingleByChannel(Result,P+Up*9.,P-Up*Gap,ECC_Visibility,Query);
+        };
+        for (int32 I=0; I<5; ++I)
+        {
+            FVector Beyond=Rim+Downhill*Step;
+            FHitResult Next;
+            if (Probe(Beyond,Next))
+            {
+                if (Next.ImpactPoint.Z>Rim.Z+3.) return false;
+                Rim=Next.ImpactPoint;
+                continue;
+            }
+            for (int32 J=0; J<4; ++J)
+            {
+                const FVector Mid(Rim.X*.5+Beyond.X*.5,Rim.Y*.5+Beyond.Y*.5,Rim.Z);
+                if (Probe(Mid,Next)) Rim=Next.ImpactPoint;
+                else Beyond=Mid;
+            }
+            const FVector Start(Beyond.X,Beyond.Y,Rim.Z-.38);
+            FHitResult End;
+            if (!World->LineTraceSingleByChannel(End,Start+Up*2.,FVector(Start.X,Start.Y,-12.),
+                                                  ECC_Visibility,Query)) return false;
+            const float Height=static_cast<float>(Start.Z-End.ImpactPoint.Z);
+            if (Height<(bTile ? 44.f : 12.f)) return false;
+            Out.Path={Start,End.ImpactPoint,End.ImpactNormal,0,Height,0,AHFImpacts::SurfaceAt(End)};
+            Out.bEave=bTile;
+            Out.Radius=bTile ? .64f : .43f;
+            Out.Delay=Stream.FRandRange(.03f,bTile ? .61f : 1.36f);
+            return true;
+        }
+        return false;
+    }
 }
 
 AHFWeather::AHFWeather()
@@ -41,6 +90,15 @@ AHFWeather::AHFWeather()
     Ambience->SetupAttachment(Rain);
     Ambience->SetAutoActivate(false);
     Ambience->bAllowSpatialization = false;
+    Eaves=CreateDefaultSubobject<UAudioComponent>(TEXT("EaveRain"));
+    Leaves=CreateDefaultSubobject<UAudioComponent>(TEXT("CanopyRain"));
+    for (auto* Layer : {Eaves.Get(),Leaves.Get()})
+    {
+        Layer->SetupAttachment(Rain);
+        Layer->SetAutoActivate(false);
+        // Smooth gain from the nearest wet edge instead of a jumping mono point.
+        Layer->bAllowSpatialization=false;
+    }
     // One shared, centimetre-scaled primitive, no physics bodies or particle plugin.
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (Cube.Succeeded()) Rain->SetStaticMesh(Cube.Object);
@@ -92,6 +150,8 @@ void AHFWeather::ChangeStage(int32 Stage)
     Area=Stage;
     Rain->ClearInstances();
     Paths.Reset();
+    Drips.Reset();
+    LocalTimer=0.f;
     Poses.Reset();
     Splashes.Reset();
     NextSplash=0;
@@ -149,6 +209,7 @@ void AHFWeather::PrepareRain()
     // of each streak stops at its roof, truck, wall or street, even under eaves.
     // The firing lane extends past 100 metres. Other zones fit in 50 metres.
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HFRainCover),true);
+    Query.bReturnFaceIndex=true;
     if (APawn* Player = UGameplayStatics::GetPlayerPawn(World,0)) Query.AddIgnoredActor(Player);
     // Targets and stands can disappear midway through a run. Only trace
     // against permanent geometry when caching the impact positions.
@@ -163,7 +224,8 @@ void AHFWeather::PrepareRain()
     const int32 Count = bRange ? 7200 : 4200;
     constexpr int32 BeadCount = 2304;
     Paths.Reserve(Count);
-    Poses.Reserve(Count+BeadCount);
+    constexpr int32 DripLimit=320;
+    Poses.Reserve(Count+DripLimit+BeadCount);
     FRandomStream Stream(9084);
     const FQuat Rotation = FQuat::FindBetweenNormals(FVector::UpVector,-FallDirection);
     for (int32 Index=0; Index<Count; ++Index)
@@ -182,8 +244,26 @@ void AHFWeather::PrepareRain()
         const FVector Head = Roof + FallDirection*(Length*.5f);
         const FVector Contact = bCovered ? Impact.ImpactPoint : Floor;
         const FVector Normal = bCovered ? Impact.ImpactNormal : FVector::ZeroVector;
-        Paths.Add(FHFRainPath{Head,Contact,Normal,Distance,Travel,Stream.FRandRange(690.f,995.f)});
+        EHFSurface Surface=bCovered ? AHFImpacts::SurfaceAt(Impact) : EHFSurface::Stone;
+        // The covered firing line uses timber and steel instead of tiles.
+        if (bRange && Contact.Z>350. && FMath::Abs(Contact.Y)<428. && Contact.X<400. &&
+            (Surface==EHFSurface::Wood || Surface==EHFSurface::Metal)) Surface=EHFSurface::Roof;
+        Paths.Add(FHFRainPath{Head,Contact,Normal,Distance,Travel,Stream.FRandRange(690.f,995.f),Surface});
         Poses.Emplace(Rotation,Head+FallDirection*Distance,FVector(Width,Width,Length)*.01);
+    }
+    // These secondary drops only need a short vertical trajectory. The search
+    // has a hard startup budget and never runs during per-frame animation.
+    int32 Probes=0;
+    Drips.Reserve(DripLimit);
+    for (const FHFRainPath& Path : Paths)
+    {
+        if (Path.Surface!=EHFSurface::Roof && Path.Surface!=EHFSurface::Leaf) continue;
+        if (Path.Contact.Z<(Path.Surface==EHFSurface::Roof ? 180. : 25.) || Path.Normal.Z<.15) continue;
+        if (++Probes>680 || Drips.Num()>=DripLimit) break;
+        FHFDrip Drip;
+        if (!TraceDrip(World,Query,Path,Stream,Drip)) continue;
+        Drips.Add(Drip);
+        Poses.Add(HiddenBead);
     }
     // The same translucent primitive and instance buffer also hold a bounded
     // ring of impact beads. No additional component or per-frame allocation.
@@ -199,20 +279,62 @@ void AHFWeather::Spray(const FHFRainPath& Path, float AgeAtStart, float Gravity)
     Path.Normal.FindBestAxisVectors(U,V);
     const float Angle = SprayRandom.FRandRange(0.f,2.f*UE_PI);
     const FVector Side = U*FMath::Cos(Angle) + V*FMath::Sin(Angle);
+    const bool bLeaf=Path.Surface==EHFSurface::Leaf;
+    const bool bTile=Path.Surface==EHFSurface::Roof;
+    const FVector Runoff=bTile ? (Path.Normal*Path.Normal.Z-FVector::UpVector)*76. : FVector::ZeroVector;
     for (int32 Sign : {-1,1})
     {
-        const float Bounce = Path.Speed*SprayRandom.FRandRange(.071f,.117f);
-        const float Lateral = Sign*SprayRandom.FRandRange(28.f,62.f);
+        const float Bounce=Path.Speed*SprayRandom.FRandRange(.071f,.117f)*(bLeaf ? .47f : 1.f);
+        const float Lateral=Sign*SprayRandom.FRandRange(28.f,62.f)*(bLeaf ? .56f : 1.f);
         FHFSplash& Bead = Splashes[NextSplash];
         NextSplash = (NextSplash+1)%Splashes.Num();
         Bead.Origin = Path.Contact + Path.Normal*.32;
-        Bead.Velocity = Path.Normal*Bounce + Side*Lateral;
+        Bead.Velocity = Path.Normal*Bounce + Side*Lateral + Runoff;
         Bead.Age = AgeAtStart;
-        Bead.Width = SprayRandom.FRandRange(.47f,.87f);
+        Bead.Width = SprayRandom.FRandRange(.47f,.87f)*(bLeaf ? .7f : 1.f);
         // End at the local contact plane or let the mist dissipate first
         // for steeply tilted surfaces. All lengths and velocities use cm.
         const float Deceleration = -Gravity*static_cast<float>(Path.Normal.Z);
         Bead.Lifetime = Deceleration>1.f ? FMath::Min(.225f,2.f*Bounce/Deceleration) : .13f;
+    }
+}
+
+void AHFWeather::UpdateDrips(float DeltaSeconds,float Gravity)
+{
+    const float Acceleration=FMath::Max(1.f,-Gravity);
+    for (int32 I=0; I<Drips.Num(); ++I)
+    {
+        auto& Drip=Drips[I];
+        auto& Path=Drip.Path;
+        auto& Pose=Poses[Paths.Num()+I];
+        const float Size=Drip.Radius;
+        const float StartTime=Drip.Delay;
+        Drip.Delay=FMath::Max(0.f,StartTime-DeltaSeconds);
+        if (Drip.Delay>0.f)
+        {
+            // A pendant bead grows at the lip before its weight releases it.
+            const float Width=Size*(1.f-FMath::SmoothStep(0.f,.32f,Drip.Delay));
+            Pose=Width>.05f ? FTransform(FQuat::Identity,Path.Start-FVector(0,0,Width*.72f),
+                FVector(Width,Width,Width*1.45f)*.01) : HiddenBead;
+            continue;
+        }
+        const float Dt=DeltaSeconds-StartTime;
+        Path.Distance+=Path.Speed*Dt+.5f*Acceleration*Dt*Dt;
+        Path.Speed+=Acceleration*Dt;
+        if (Path.Distance>=Path.Travel)
+        {
+            const float HitSpeed=FMath::Sqrt(2.f*Acceleration*Path.Travel);
+            const float Overshoot=(Path.Speed-HitSpeed)/Acceleration;
+            Path.Speed=HitSpeed;
+            Spray(Path,Overshoot-DeltaSeconds,Gravity);
+            Path.Distance=Path.Speed=0.f;
+            Drip.Delay=Drip.bEave ? SprayRandom.FRandRange(.07f,.49f) : SprayRandom.FRandRange(.3f,1.43f);
+            Pose=HiddenBead;
+            continue;
+        }
+        const float Length=1.45f*Size+Path.Speed*.009f;
+        const float Center=FMath::Max(.5f*Length,Path.Distance-.5f*Length);
+        Pose=FTransform(FQuat::Identity,Path.Start-FVector(0,0,Center),FVector(Size,Size,Length)*.01);
     }
 }
 
@@ -222,7 +344,7 @@ void AHFWeather::UpdateSplashes(float DeltaSeconds, float Gravity)
     {
         FHFSplash& Bead = Splashes[Index];
         if (Bead.Lifetime<=0.f) continue;
-        FTransform& Pose = Poses[Paths.Num()+Index];
+        FTransform& Pose = Poses[Paths.Num()+Drips.Num()+Index];
         Bead.Age += DeltaSeconds;
         if (Bead.Age>=Bead.Lifetime)
         {
@@ -338,6 +460,31 @@ void AHFWeather::UpdateRainSound()
     if (bStarting) Ambience->Play();
 }
 
+void AHFWeather::UpdateLocalRain(float DeltaSeconds)
+{
+    if (GetNetMode()==NM_DedicatedServer) return;
+    LocalTimer-=DeltaSeconds;
+    if (LocalTimer>0.f && Strength>0.f) return;
+    LocalTimer=.085f;
+    double RoofDistance=1400.*1400., LeafDistance=840.*840.;
+    const APawn* Player=UGameplayStatics::GetPlayerPawn(GetWorld(),0);
+    if (Player && Strength>0.f)
+    {
+        const FVector Ear=Player->GetPawnViewLocation();
+        for (const auto& Path : Paths)
+        {
+            if (Path.Surface==EHFSurface::Roof && Path.Contact.Z>180.)
+                RoofDistance=FMath::Min(RoofDistance,FVector::DistSquared(Ear,Path.Contact));
+            if (Path.Surface==EHFSurface::Leaf)
+                LeafDistance=FMath::Min(LeafDistance,FVector::DistSquared(Ear,Path.Contact));
+        }
+    }
+    const float RoofGain=1.f-FMath::SmoothStep(180.f,1400.f,static_cast<float>(FMath::Sqrt(RoofDistance)));
+    const float LeafGain=1.f-FMath::SmoothStep(95.f,840.f,static_cast<float>(FMath::Sqrt(LeafDistance)));
+    EaveLoop=HFAudio::UpdateLoop(Eaves,EaveLoop,HFAudio::ECue::RainEaves,.32f*RoofGain*Strength);
+    LeafLoop=HFAudio::UpdateLoop(Leaves,LeafLoop,HFAudio::ECue::RainLeaves,.81f*LeafGain*Strength);
+}
+
 void AHFWeather::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -361,6 +508,7 @@ void AHFWeather::Tick(float DeltaSeconds)
     }
     if (Previous!=Strength || SkyMode==6 || OldFlash!=Lightning) UpdateAtmosphere();
     if (Strength>0.f || StreamedRain) UpdateRainSound();
+    if (Strength>0.f || EaveLoop || LeafLoop) UpdateLocalRain(DeltaSeconds);
     if (!bRaining && Strength == 0.f)
     {
         if (Previous>0.f)
@@ -368,7 +516,7 @@ void AHFWeather::Tick(float DeltaSeconds)
             for (int32 Index=0; Index<Splashes.Num(); ++Index)
             {
                 Splashes[Index].Lifetime = 0.f;
-                Poses[Paths.Num()+Index] = HiddenBead;
+                Poses[Paths.Num()+Drips.Num()+Index] = HiddenBead;
             }
         }
         if (SkyMode!=6) SetActorTickEnabled(false);
@@ -390,6 +538,7 @@ void AHFWeather::Tick(float DeltaSeconds)
         }
         Poses[Index].SetLocation(Path.Start+FallDirection*Path.Distance);
     }
+    UpdateDrips(DeltaSeconds,Gravity);
     UpdateSplashes(DeltaSeconds,Gravity);
     if (!Poses.IsEmpty()) Rain->BatchUpdateInstancesTransforms(0,Poses,false,true,true);
 }

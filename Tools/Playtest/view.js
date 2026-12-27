@@ -1,4 +1,6 @@
 import * as T from '/node_modules/three/build/three.module.js';
+import {createImpacts} from './impacts.js';
+import {createTrace} from './collision.js';
 import {createRig} from './handling.js';
 import {makeWeather} from './weather.js';
 import {wetRoad,coatedGlass,haze as scatter} from './optics.js';
@@ -114,7 +116,7 @@ export async function view(canvas, progress) {
   contact.channel=1;
   for(const [name,m] of Object.entries(board.materials)){
     const paint=new T.Color(...m.tint);
-    const mat=new T.MeshStandardMaterial({color:paint,metalness:m.metal,
+    const mat=new T.MeshStandardMaterial({name,color:paint,metalness:m.metal,
       roughness:m.surface?(m.surface==='Liga'?m.rough/.42:1):m.rough,
       side:m.two?T.DoubleSide:T.FrontSide,emissive:paint,emissiveIntensity:m.glow});
     if(m.surface){
@@ -249,7 +251,7 @@ export async function view(canvas, progress) {
   const doors=[door,door.clone()];
   doors.forEach((piece,i)=>{piece.position.set(-3.8+6*i,6,0);stage.add(piece)});
   const rod=new T.CylinderGeometry(.027,.043,1,10);
-  const steel=new T.MeshStandardMaterial({color:0x514739,metalness:.6,roughness:.63});
+  const steel=new T.MeshStandardMaterial({name:'Ferro',color:0x514739,metalness:.6,roughness:.63});
   const glint=new T.MeshBasicMaterial({color:0xffc959});
   const plates=board.plates.map((p,i)=>{
     const piece=plate.clone();
@@ -263,7 +265,7 @@ export async function view(canvas, progress) {
     stage.add(piece);return piece;
   });
   const posts=plates.map(()=>{
-    const prop=new T.Mesh(rod,steel);
+    const prop=new T.Mesh(rod,steel);prop.name='Post';
     prop.rotation.x=Math.PI/2;
     stage.add(prop);
     return prop;
@@ -282,11 +284,15 @@ export async function view(canvas, progress) {
     covers[area]=map;
   }));
   const weather=makeWeather(scene,covers.Village);
+  await weather.loadRunoff();
+  const impacts=createImpacts(scene);
+  const trace=createTrace();
+  for(const mesh of [...Object.values(objects),...doors,...bots])if(mesh.name!=='Hills')trace.prepare(mesh);
   const reflections=wetRoad(renderer,scene,mats.Rua,weapon,weather);
   const coating=coatedGlass(weapon,panorama);
   const direction=sunset.clone();
   for(const [n,material] of Object.entries(mats)){
-    if(!n.startsWith('Car_'))weather.coat(material,board.materials[n].surface);
+    if(!n.startsWith('Car_'))weather.coat(material,board.materials[n].surface,n);
     if(n!=='Vista')scatter(material,direction,board.materials[n].two);
   }
   const lamps=[0,1,2,3].map(()=>{
@@ -303,7 +309,7 @@ export async function view(canvas, progress) {
 
   let sunny=false,state=null,level=0,area='Village',climate=0,cycle=0;
   let bolt=0,storm=0,thunderAt=0,thunder=false,gun=0,quiet=false;
-  let blockers=[],targets=plates;
+  let colliders=[],targets=plates;
   const stormSky=new T.Color(.56,.645,.762);
   const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
   function atmosphere(){
@@ -395,7 +401,7 @@ export async function view(canvas, progress) {
     return false;
   }
   function climateState(){
-    const event={rain:weather.rain.value,thunder};
+    const event={rain:weather.rain.value,thunder,drips:weather.drips};
     thunder=false;return event;
   }
   function location(index){
@@ -406,11 +412,12 @@ export async function view(canvas, progress) {
         (index===0&&name==='Stands');
     }
     fixtures[area].forEach((p,i)=>lamps[i].position.set(...p));
-    weather.cover.value=covers[area];
-    blockers=area==='Village'?[objects.Village,objects.Outpost,objects.Pickup]:[objects[area]];
-    for(const d of doors){d.visible=index===2;d.rotation.z=0;if(d.visible)blockers.push(d)}
+    weather.location(area,covers[area]);
+    impacts.clear();
+    for(const d of doors){d.visible=index===2;d.rotation.z=0}
     for(const m of [...bots,...plates,...posts])m.visible=false;
     targets=index===5?bots:plates;
+    colliders=[...targets,...posts,...doors,...Object.values(objects).filter(o=>o.name!=='Hills'&&o.visible)];
     refresh();
   }
   function training(enabled){
@@ -462,27 +469,31 @@ export async function view(canvas, progress) {
   }
   location(0);training(true);equip(0,false);
   function showWeapon(visible){weapon.visible=visible;state=null}
-  const ray=new T.Raycaster(),look=new T.Vector2();
-  function shoot(core){
-    ray.setFromCamera(look,camera);
-    const original=ray.ray.direction.clone();
-    let found=-1, nearest=Infinity;
-    for(const item of targets){
-      if(!item.visible)continue;
-      if(level===4){
-        const d=ray.ray.origin.distanceTo(item.getWorldPosition(new T.Vector3()));
-        ray.ray.direction.copy(original).addScaledVector(new T.Vector3(1,0,0).applyQuaternion(camera.quaternion),core.drift(d)/d);
-        ray.ray.direction.y-=core.drop(d)/d;
-        ray.ray.direction.normalize();
-      }
-      const hit=ray.intersectObject(item,false)[0];
-      if(!hit||hit.distance>=nearest)continue;
-      ray.far=hit.distance;
-      const blocked=ray.intersectObjects(blockers,false).length>0;
-      ray.far=Infinity;
-      if(!blocked){found=item.userData.index;nearest=hit.distance}
-    }
-    return found;
+  // Read a single texel from the same wind-projected shelter map as rain.
+  // A puddle outdoors shouldn't make the floor or furniture inside wet.
+  const sample=document.createElement('canvas');
+  sample.width=sample.height=1;
+  const ctx=sample.getContext('2d',{willReadFrequently:true});
+  function exposure({x,y,z}){
+    if(!weather.rain.value)return 0;
+    const img=weather.cover.value.image;
+    const u=Math.floor((x+y*.16+8)*img.width/16);
+    const v=Math.floor((-z+y*.05+7)*img.height/44);
+    if(u<0||u>=img.width||v<0||v>=img.height)return 0;
+    ctx.drawImage(img,u,v,1,1,0,0,1,1);
+    const h=16*(ctx.getImageData(0,0,1,1).data[0]/255)**2;
+    return weather.rain.value*(1-T.MathUtils.smoothstep(h-y,.15,1.12));
+  }
+  function shoot(core,onImpact){
+    const contact=trace.cast(camera,colliders,level===4,core);
+    if(!contact)return -1;
+    const {hit,direction}=contact;
+    const target=hit.object.userData.index??-1;
+    const wet=exposure(hit.point);
+    const kind=impacts.hit(hit,direction,wet,gun);
+    if(kind)onImpact?.(kind,hit,target,wet);
+    state=null;
+    return target;
   }
   function resize(){
     const gpu=renderer.getContext(), ext=gpu.getExtension('WEBGL_debug_renderer_info');
@@ -500,8 +511,9 @@ export async function view(canvas, progress) {
   function frame(p,seconds=0){
     if(p.marks)sync(p);
     const change=updateSky(seconds);
+    const debris=impacts.advance(seconds);
     const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,canvas.width,canvas.height].join('|');
-    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!weather.rain.value)return;
+    if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil}=p;
     camera.position.set(x,(p.eye??1.64)+z,-y);

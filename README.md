@@ -5,7 +5,7 @@
 **Circuito de treinamento para um jogador · versão 0.3.0**
 Complete seis provas para receber a confirmação do instrutor. A oficina é livre e pode ser usada a qualquer momento. A seleção de setores permite avançar, voltar e refazer uma prova sem perder as medalhas.
 
-[Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Chuva e impactos](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô de treino](Docs/Bot.png) · [Arsenal](Docs/Arsenal.png)
+[Chuva e tiros na vila](Docs/Chuva-e-impactos.mp4?raw=1) · [Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Poças de chuva](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô de treino](Docs/Bot.png) · [Arsenal](Docs/Arsenal.png)
 
 As imagens e os vídeos são capturas do renderizador WebGL. Os vídeos usam passos de tempo fixos e não medem a taxa de quadros do dispositivo.
 
@@ -64,6 +64,10 @@ Em **Entardecer**, olhe acima da torre da igreja. O horizonte acompanha a posiç
 
 O ciclo automático dura dois minutos. Na web o dia passa pelo entardecer, anoitece, tem uma pancada de chuva e clareia. Em **Tempestade**, há clarões de relâmpago e trovões com atraso. Para conferir os respingos, entre em **Explorar a vila**, avance até a porta azul e olhe para o reflexo da sacada nas pedras. Aproxime-se da picape com fones de ouvido para ouvir os pingos na lataria.
 
+Na vila, pressione **C** e observe a água acompanhando os canais das telhas. Ao passar da borda, os fios se separam em gotas e respingam no próximo obstáculo. Nas plantas, a água se acumula nas pontas, pesa sobre as folhas e escorre. O som se desloca conforme a câmera gira entre os beirais, as plantas e a picape.
+
+No treino, compare os disparos no capô, no vidro e no pneu. A lataria solta faíscas e fica amassada no ponto de contato. O vidro ganha fissuras e a borracha amortece o som. Madeira solta lascas, alvenaria solta pó e a pedra molhada espirra água. O efeito é visual e sonoro. As placas e os robôs continuam sendo os únicos acertos que pontuam.
+
 [Impactos na poça](Docs/Gotas.png) · [Capô](Docs/Capo.png) · [Caixotes](Docs/Respingos.png) · [Porta azul](Docs/Porta.png) · [Coqueiro](Docs/Tronco.png) · [Entardecer](Docs/Entardecer.png) · [Horizonte da serra](Docs/Horizonte.png)
 
 ## Unreal Engine 5.9 para PC
@@ -91,14 +95,16 @@ npm start
 
 Abra [localhost na porta 3000](http://localhost:3000/) com WebGL 2 e aceleração gráfica. O carregamento inicial transfere cerca de 175 MB. A prévia inclui controles de toque.
 
-O navegador usa Three.js e a simulação C++ de `HFTraining.h` compilada em WebAssembly. A interface, as luzes e a detecção dos impactos são implementadas separadamente em cada plataforma. Os dois caminhos leem a mesma geometria e as mesmas texturas. A prévia implementa iluminação própria, colisões simplificadas, reflexos, ondulações em poças, vento nas folhas e som estéreo de chuva. Na web, cada gota usa um mapa de alturas calculado na direção da chuva sobre as casas, a rua, o veículo e os obstáculos fixos. O código da Unreal calcula esses pontos por colisão com a geometria ao ativar a chuva pela primeira vez. As duas implementações lançam pequenas gotas a partir do contato e simulam a queda sob a gravidade. A Unreal também ajusta a neblina e os parâmetros de umidade nos materiais. As capturas mostram a prévia WebGL. A vegetação nativa é estática. A web calcula a correção balística para a distância de cada placa. A versão nativa percorre a trajetória em trechos de três metros.
+O navegador usa Three.js e a simulação C++ de `HFTraining.h` compilada em WebAssembly. A interface, as luzes e a detecção dos impactos são implementadas separadamente em cada plataforma. Os dois caminhos leem a mesma geometria e as mesmas texturas. A prévia implementa iluminação própria, colisões simplificadas, reflexos, ondulações em poças, vento nas folhas e som estéreo de chuva. Na web, cada gota usa um mapa de alturas calculado na direção da chuva sobre as casas, a rua, o veículo, as copas e os obstáculos fixos. O código da Unreal calcula esses pontos por colisão com a geometria ao ativar a chuva pela primeira vez. As duas implementações lançam pequenas gotas a partir do contato e simulam a queda sob a gravidade. A Unreal também ajusta a neblina e os parâmetros de umidade nos materiais. As capturas mostram a prévia WebGL. A vegetação nativa é estática. No mirante, ambas as versões percorrem a trajetória em trechos de três metros para encontrar o primeiro contato.
+
+A web calcula o escoamento a partir da geometria de cada setor. `Art/runoff.py` grava as trajetórias em `Runoff.png` e combina as copas com a cobertura da vila em `Canopy.png`. O movimento da folha altera a posição de saída da gota. O ponto de chegada usa a planta em repouso. A verificação de tiros também usa as malhas de repouso. As marcas acompanham as portas, somem quando a prova reinicia e ocupam até 56 posições na web. Os impactos não destroem objetos nem mudam as colisões.
 
 ## Arte e dados
 
 - `Art/` contém os geradores da arquitetura, do veículo, da arma, da vegetação e dos objetos do treino. A geometria original foi construída em metros com o Blender.
 - `Field/Meshes/`, `Field/Campus/` e `Field/Armory/` usam triângulos comprimidos com zlib. Cada vértice guarda oito números de 32 bits em little-endian, correspondentes a posição, normal e coordenadas UV. Os arquivos terminados em `_AO.hfm` guardam três bytes por vértice para oclusão e desgaste.
 - `Field/Textures/` contém 16 conjuntos PBR. O sufixo `_D` indica a cor sRGB com rugosidade no canal alfa. O sufixo `_N` indica a normal em espaço tangente. `Cal.png` e `Mantiqueira.png` são imagens originais geradas com IA para o acabamento das paredes e a paisagem distante. As demais superfícies são procedurais.
-- `Content/AudioPCM/` contém os efeitos de disparo e acerto, três recargas e dois movimentos do silenciador, além de um trovão e dez falas de um instrutor fictício em português brasileiro. O Sound gerou a voz, o trovão, os passos, o deslize e os sons de manuseio. Os sons de tecido e das peças foram editados e alinhados às animações de recarga e do silenciador. Os três disparos do jogador são sintetizados por `Art/weapon_sfx.py`. As falas receberam cortes, equalização e um toque curto de rádio.
+- `Content/AudioPCM/` contém os efeitos de disparo e acerto, três recargas e dois movimentos do silenciador, além de um trovão e dez falas de um instrutor fictício em português brasileiro. O Sound gerou a voz, o trovão, os passos, o deslize, os sons de manuseio e a base dos nove sons de impacto e das duas camadas de chuva local. Os sons de tecido e das peças foram editados e alinhados às animações de recarga e do silenciador. Os três disparos do jogador são sintetizados por `Art/weapon_sfx.py`. As falas receberam cortes, equalização e um toque curto de rádio.
 - As dependências da prévia incluem Three.js (MIT) e as famílias Barlow Condensed e IBM Plex Mono (OFL 1.1) via Fontsource.
 
 As malhas, as texturas e o WebAssembly já vêm prontos. Para reconstruir a arte, use Blender 4.3.2 e Python com NumPy, SciPy, Pillow e embreex. Na raiz, execute na ordem abaixo.
@@ -123,6 +129,7 @@ blender -b -t 4 --python-exit-code 1 -P Art/armory.py
 python Art/armory.py --shade
 python Art/colliders.py
 python Art/roofs.py
+python Art/runoff.py
 python Tests/scene.py
 ```
 
@@ -152,6 +159,8 @@ node Tests/audio.cjs
 node Tests/handling.cjs
 node Tests/controls.cjs
 node Tests/weather.cjs
+node Tests/collision.cjs
+node Tests/surfaces.cjs
 node Tests/walk.cjs
 node Tests/horizon.cjs
 ```
@@ -159,6 +168,8 @@ node Tests/horizon.cjs
 `Tests/campaign.cjs` percorre as seis provas e a oficina com a simulação e o traçado de raios reais. `Tests/menu.cjs` verifica o menu, as variações de clima, o equipamento, a passagem da pista pelo teclado e os resultados depois de recarregar. `Tests/audio.cjs` observa quais amostras são de fato tocadas pelo Web Audio. Para gerar as sete miniaturas com o próprio renderizador, execute `node Tests/previews.cjs`.
 
 `Tests/handling.cjs` testa a roda do mouse, o carregador, o silenciador e os efeitos de áudio com WebGL. `Tests/controls.cjs` isola os comandos da renderização e verifica interrupções, retomada do áudio e a disposição dos controles de toque nas telas pequenas.
+
+`Tests/collision.cjs` compara a consulta acelerada com a interseção padrão do Three.js, verifica uma porta móvel e testa o limite das marcas. `Tests/surfaces.cjs` confere os materiais atingidos na versão WebGL e aceita `HF_SCREENSHOTS` para salvar os quadros de impacto.
 
 O teste de jogo controla o mouse e o teclado para verificar recarga, mira, contagem de acertos, reinício, pausa e controles de clima. O teste de chuva executa o código de trajetória no WebGL e compara cada ponto antes e depois do primeiro impacto, em áreas abertas e cobertas. O percurso da vila captura 26 imagens de 25 vistas, incluindo as variações de clima e de iluminação, em `captures/` para inspecionar os materiais a cada revisão. As variáveis `CHROME_PATH`, `HF_SCREENSHOTS` e `HF_WIDTH` permitem escolher o navegador, a pasta e a largura das capturas.
 

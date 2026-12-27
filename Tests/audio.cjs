@@ -53,6 +53,31 @@ const assert=require('node:assert/strict');
     await page.keyboard.press('ControlLeft');
     await wait('Slide');
     await page.keyboard.up('KeyW');
+    // The same point on the street should go from dry stone to a wet
+    // splash. Switch weather in the pause menu for the full rain intensity.
+    await page.keyboard.press('Digit1');
+    await wait('Brief0');
+    await page.evaluate(async()=>{
+      document.dispatchEvent(new MouseEvent('mousemove',{movementX:22,movementY:485}));
+      await new Promise(requestAnimationFrame);
+    });
+    const tap=()=>page.evaluate(()=>{
+      for(const type of ['mousedown','mouseup'])
+        document.getElementById('field').dispatchEvent(new MouseEvent(type,{bubbles:true,button:0}));
+    });
+    await tap();await wait('ImpactStone');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#intro:visible');
+    await page.click('#rain');
+    await page.click('#start');
+    await wait('RainEaves');await wait('RainLeaves');
+    await page.waitForFunction(()=>!document.querySelector('#cross').classList.contains('hit'));
+    await page.evaluate(async()=>{
+      const t=performance.now();
+      while(performance.now()-t<430)await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    await tap();await wait('ImpactWater');
     await page.keyboard.press('Escape');
     assert.deepEqual(errors,[]);
     console.log('OK: Web Audio sources started:',await page.evaluate(()=>clipsPlayed));

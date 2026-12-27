@@ -1,4 +1,5 @@
 import * as T from '/node_modules/three/build/three.module.js';
+import {breeze,readRunoff} from './runoff.js';
 
 // Each layer has one incoming drop per cell. Use a new site after every
 // impact. Both passes ask for the same site, phase and shelter intersection.
@@ -108,56 +109,121 @@ export function makeWeather(scene, shelter) {
   shower.layers.set(1);
   scene.add(shower);
 
-  function coat(mat, surface) {
-    const plant=surface==='Folha';
-    const strength=({Portal:.42,Cedro:.45,Tabua:.28,Coqueiro:.38,Casca:.38,
-      Reboco:.22,Cantaria:.45,Folha:.47,Tijolo:.33,OlivaCaixa:.32,Juta:.2,Liga:.26})[surface];
+  let runoff,active,area='Village';
+  const noDrips=[];
+  function location(name,shelter){
+    if(active)active.mesh.visible=false;
+    area=name;
+    cover.value=area==='Village'&&runoff?runoff.canopy:shelter;
+    active=runoff?.locations[area];
+    if(active)active.mesh.visible=shower.visible;
+  }
+  async function loadRunoff(){
+    runoff=await readRunoff(scene,time,rain);
+    location(area,cover.value);
+  }
+
+  function coat(mat, surface, name) {
+    const plant=surface==='Folha', tile=name==='Telha';
+    const strength=tile ? .71 : ({Portal:.42,Cedro:.45,Tabua:.28,Coqueiro:.38,Casca:.38,
+      Reboco:.22,Cantaria:.45,Folha:.56,Tijolo:.33,OlivaCaixa:.32,Juta:.2,Liga:.26})[surface];
     if(!strength)return;
     const base=mat.onBeforeCompile, key=mat.customProgramCacheKey();
-    mat.customProgramCacheKey=()=>key+'-' + surface + '-weather';
+    mat.customProgramCacheKey=()=>key+'-' + (tile?'clay':surface) + '-weather';
     mat.onBeforeCompile=s=>{
       base(s);
       Object.assign(s.uniforms,{rain,time,cover});
-      s.vertexShader='uniform float rain,time; varying vec3 street;\n'+s.vertexShader.replace(
+      const vertex=plant?`
+        uniform sampler2D cover;
+        ${paths}
+        ${breeze}
+      `:'';
+      const movement=plant?`
+        if(rain>0.){
+          float tip=(vMapUv.y>=0.&&vMapUv.y<=1.)?vMapUv.y:1.;
+          transformed+=rain*deflection(position,tip,time);
+          // Reuse the first layer's exact incoming site and time. A leaf
+          // yields under that impact and rebounds in a damped oscillation.
+          vec3 eye=cameraPosition-vec3(position.x,position.z,-position.y);
+          if(dot(eye,eye)<90.){
+            vec2 site=position.xy+position.z*vec2(.16,.05);
+            Drop hit=dropAt(floor(site*2.72),2.72,0.,0.);
+            if(hit.age<.39){
+              vec3 delta=vec3(site-hit.base,.42*(position.z-hit.floorZ));
+              float falloff=1.-smoothstep(.02,.22,length(delta));
+              float kick=sin(hit.age*43.)*exp(-hit.age*9.)*falloff;
+              transformed+=rain*vec3(.009,.004,-.043)*kick*(.2+.8*tip);
+            }
+          }
+        }
+      `:'';
+      s.vertexShader='uniform float rain,time; varying vec3 street;\n'+vertex+s.vertexShader.replace(
         '#include <begin_vertex>',`
           #include <begin_vertex>
           street=position;
-          ${plant?`
-          // A travelling gust displaces fronds in phase with their neighbours.
-          float phase=position.x*.71+position.y*.31+position.z*.51;
-          float breeze=sin(phase+time*2.38)+.53*sin(1.93*phase-time*3.67);
-          float reach=smoothstep(.06,.52,position.z)*(.021+.067*smoothstep(4.,8.,position.z));
-          float tip=sin(time*5.7+phase*3.1)*clamp(vMapUv.y,0.,1.);
-          transformed+=vec3(1.,.34,-.26)*rain*reach*(breeze+tip*.25);
-          `:''}
+          ${movement}
         `);
-      s.fragmentShader='uniform float rain; uniform sampler2D cover; varying vec3 street;\n'+
+      s.fragmentShader='uniform float rain,time; uniform sampler2D cover; varying vec3 street;\n'+
         s.fragmentShader.replace('#include <metalnessmap_fragment>',`
           #include <metalnessmap_fragment>
           vec2 rainSite=(street.xy+street.z*vec2(.16,.05)+vec2(8.,7.))/vec2(16.,44.);
           float height=texture2D(cover,rainSite).r;
           float exposed=1.-smoothstep(.15,1.12,height*height*16.-street.z);
-          float damp=rain*(.13+.87*exposed);
+          float damp=rain*${plant?'(.31+.69*exposed)':'(.13+.87*exposed)'};
           roughnessFactor=mix(roughnessFactor,.115,damp*${strength.toFixed(2)});
           diffuseColor.rgb*=1.-vec3(.26,.23,.22)*damp;
         `);
+      if(!plant&&!tile)return;
+      // Metric droplets are attached to the undeformed blade. The same
+      // hemisphere perturbs the PBR normal and provides a small sky highlight.
+      s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        float highlight=0.;
+        float pixel=max(length(dFdx(street)),length(dFdy(street)));
+        if(rain>0.&&vViewPosition.z<6.&&pixel<.014){
+          float density=${plant?'43.':'37.'};
+          vec3 grain=street*density;
+          vec3 hash=fract(floor(grain)*vec3(.1031,.103,.0973));
+          hash+=dot(hash,hash.zyx+33.33);
+          hash=fract((hash.xxy+hash.yzz)*hash.zyx);
+          float age=fract(time*(.29+.31*hash.z)+hash.x);
+          vec3 bead=fract(grain)-.32-.36*hash;
+          bead.z+=.16*age*age;
+          float radius=(.128+.139*hash.y)*(.63+.37*smoothstep(0.,.26,age));
+          float d=length(bead)/radius;
+          float mask=damp*(1.-smoothstep(.62,1.,d))*(1.-smoothstep(.84,1.,age));
+          // Sub-pixel beads should read as sheen, not sparkling noise.
+          mask*=smoothstep(.34,1.46,radius/max(.001,pixel*density));
+          vec3 offset=mat3(viewMatrix)*vec3(bead.x,bead.z,-bead.y)/radius;
+          normal=normalize(normal+offset*(mask*.87));
+          roughnessFactor=mix(roughnessFactor,.065,mask);
+          float sky=1.-smoothstep(.07,.49,length(offset.xy-vec2(-.22,.28)));
+          float fresnel=1.-max(0.,dot(normal,normalize(vViewPosition)));
+          highlight=mask*(.028+sky*.49+fresnel*fresnel*.19);
+        }
+      `).replace('#include <opaque_fragment>',`
+        outgoingLight+=vec3(.71,.86,1.)*highlight;
+        #include <opaque_fragment>
+      `);
     };
   }
-
   function set(enabled,instant=false){
     target=enabled?1:0;
     if(instant)rain.value=target;
     shower.visible=rain.value>0;
+    if(active)active.mesh.visible=shower.visible;
   }
   function advance(dt){
     const old=rain.value;
     const step=Math.min(Math.max(dt,0),.25)*.63;
     rain.value+=T.MathUtils.clamp(target-old,-step,step);
     shower.visible=rain.value>0;
+    if(active)active.mesh.visible=shower.visible;
     if(shower.visible)time.value=(time.value+dt)%3600;
     return rain.value!==old;
   }
   const waves=layers.map(([scale,offset])=>
     `impact(metres,${scale.toFixed(2)},${offset.toFixed(2)})`).join('+');
-  return {rain,cover,time,set,advance,coat,paths,waves};
+  return {rain,cover,time,set,advance,coat,paths,waves,loadRunoff,location,
+    get drips(){return active?.drips||noDrips}};
 }

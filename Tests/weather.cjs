@@ -21,6 +21,31 @@ async function check(){
       const scene=new T.Scene();
       const weather=makeWeather(scene,cover);
       const rain=scene.children[0], sites=rain.geometry.attributes.cell;
+      await weather.loadRunoff();
+      const canopy=weather.cover.value;
+      const counts={paths:0,contacts:0};
+      for(const name of ['Village','Range','Urban','Course','Workshop']){
+        weather.location(name,cover);
+        weather.set(true,true);
+        const active=scene.children.slice(1).filter(m=>m.visible);
+        if(name==='Workshop'){
+          if(active.length||weather.drips.length)throw Error('Runoff in workshop');
+          continue;
+        }
+        if(active.length!==1)throw Error('Overlapping sectors');
+        const {uphill,lip,contact,typeSeed}=active[0].geometry.attributes;
+        for(let j=0;j<lip.count;j++){
+          if(!(lip.getZ(j)>contact.getZ(j)))throw Error('Drop travelling uphill');
+          if(!typeSeed.getX(j)&&uphill.getZ(j)<lip.getZ(j))throw Error('Reversed roof');
+          counts.paths++;
+        }
+        counts.contacts+=weather.drips.length;
+      }
+      weather.location('Village',cover);
+      if(weather.cover.value!==canopy||canopy===cover)throw Error('Missing foliage coverage');
+      for(const type of ['roof','leaf'])
+        if(!weather.drips.some(p=>p[2]===type))throw Error('No local rain source '+type);
+      weather.set(false,true);
       weather.set(true);
       for(let i=0;i<60;i++)weather.advance(1/60);
       const halfway=weather.rain.value;
@@ -36,7 +61,7 @@ async function check(){
       const input=new T.DataTexture(cells,width,height,T.RGBAFormat,T.FloatType);
       input.needsUpdate=true;
       const probe=new T.ShaderMaterial({
-        uniforms:{cover:{value:cover},cells:{value:input}},
+        uniforms:{cover:{value:canopy},cells:{value:input}},
         vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
         fragmentShader:`
           uniform sampler2D cover,cells;
@@ -71,7 +96,7 @@ async function check(){
         if(data[i+1])open++;
         if(data[i+2])covered++;
       }
-      return {halfway,peak,stopped:!rain.visible,misses,open,covered,total:sites.count};
+      return {halfway,peak,stopped:!scene.children.some(m=>m.visible),misses,open,covered,total:sites.count,...counts};
     });
     assert.deepEqual(errors,[]);
     assert.ok(result.halfway>.5 && result.halfway<.75 && result.peak===1 && result.stopped);

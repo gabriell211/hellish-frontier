@@ -14,10 +14,12 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureSample.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "MeshDescription.h"
@@ -120,6 +122,61 @@ static bool MakeRainMaterial()
     Fade->ConstB = .245f;
     Mat->GetEditorOnlyData()->EmissiveColor.Connect(0,Streak);
     Mat->GetEditorOnlyData()->Opacity.Connect(0,Fade);
+    Mat->PostEditChange();
+    return Save(Mat);
+}
+
+// Shared instanced effects. Shape is evaluated on a small plane in local UVs,
+// so marks on rotating doors stay anchored and no decal texture is required.
+static bool MakeImpactMaterial(const FString& Key, EBlendMode Blend)
+{
+    bool bExists;
+    UMaterial* Mat=GetAsset<UMaterial>(Key,bExists);
+    if (!Mat || bExists) return Mat!=nullptr;
+    Mat->bUsedWithInstancedStaticMeshes=true;
+    Mat->BlendMode=Blend;
+    Mat->TwoSided=Blend!=BLEND_Opaque;
+    auto* Data=Mat->GetEditorOnlyData();
+    auto* Tint=Node<UMaterialExpressionVectorParameter>(Mat,-780,-180);
+    Tint->ParameterName=TEXT("ImpactTint");
+    Tint->DefaultValue=FLinearColor::White;
+    auto* Gain=Node<UMaterialExpressionScalarParameter>(Mat,-780,20);
+    Gain->ParameterName=TEXT("ImpactGlow");
+    auto* Light=Node<UMaterialExpressionMultiply>(Mat,-380,-80);
+    Light->A.Connect(0,Tint);
+    Light->B.Connect(0,Gain);
+    Data->EmissiveColor.Connect(0,Light);
+    if (Blend==BLEND_Translucent) Mat->SetShadingModel(MSM_Unlit);
+    else Data->BaseColor.Connect(0,Tint);
+    if (Blend!=BLEND_Opaque)
+    {
+        auto* UV=Node<UMaterialExpressionTextureCoordinate>(Mat,-790,280);
+        auto* Style=Node<UMaterialExpressionScalarParameter>(Mat,-790,490);
+        Style->ParameterName=TEXT("ImpactShape");
+        auto* Mask=Node<UMaterialExpressionCustom>(Mat,-390,310);
+        Mask->OutputType=CMOT_Float1;
+        Mask->Inputs.SetNum(2);
+        Mask->Inputs[0].InputName=TEXT("StampUV");
+        Mask->Inputs[0].Input.Connect(0,UV);
+        Mask->Inputs[1].InputName=TEXT("Style");
+        Mask->Inputs[1].Input.Connect(0,Style);
+        Mask->Code=TEXT(R"(
+            float2 p=StampUV*2.0-1.0;
+            float r=length(p);
+            float a=atan2(p.y,p.x+0.00001);
+            float ragged=r+0.07*sin(a*7)+0.052*cos(a*13)+0.04*sin(a*23);
+            if (Style<0.5) return 1.0-smoothstep(0.69,0.81,ragged);
+            if (Style<1.5) {
+                float line=abs(sin(a*5.0+r*1.9+0.38*sin(a*7+r*8)));
+                float branch=1.0-smoothstep(0.015,0.046,line*r);
+                return max(1.0-smoothstep(0.10,0.23,ragged),branch*(1.0-smoothstep(0.43,0.84,ragged)));
+            }
+            if (Style<2.5) return 0.32*pow(saturate(1.0-r*r),2.5)*(0.9+0.1*sin(35*p.x)*cos(28*p.y));
+            return 0.55*(1.0-smoothstep(0.013,0.082,abs(r-0.81)));
+        )");
+        if (Blend==BLEND_Masked) Data->OpacityMask.Connect(0,Mask);
+        else Data->Opacity.Connect(0,Mask);
+    }
     Mat->PostEditChange();
     return Save(Mat);
 }
@@ -391,6 +448,9 @@ static bool Import()
     TMap<FString,UTexture2D*> Maps;
     TMap<FString,UMaterial*> Materials;
     if (!MakeRainMaterial()) return false;
+    if (!MakeImpactMaterial(TEXT("M_HFChip"),BLEND_Opaque) ||
+        !MakeImpactMaterial(TEXT("M_HFMark"),BLEND_Masked) ||
+        !MakeImpactMaterial(TEXT("M_HFMist"),BLEND_Translucent)) return false;
     for (const auto& Pair : Scene->GetObjectField(TEXT("materials"))->Values)
     {
         UMaterial* Mat = MakeMaterial(Pair.Key,Pair.Value->AsObject(),Maps);

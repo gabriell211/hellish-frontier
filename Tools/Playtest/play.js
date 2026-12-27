@@ -9,6 +9,8 @@ const pad=n=>String(n).padStart(2,'0');
 const canvas=$('field'), intro=$('intro'), hud=$('hud'), start=$('start');
 const isTouch=()=>matchMedia('(pointer:coarse)').matches;
 const clips={}, keys=new Set();
+const impactClips=['Stone','Metal','Glass','Wood','Leaf','Earth','Rubber','Cloth','Water'].map(n=>'Impact'+n);
+const activeImpacts=new Set();
 const reloadClips=['Reload07','Reload09','Reload12'];
 let handlingSound;
 let audio,muted=false,ambience,voice,active=false,paused=false,raf=0;
@@ -27,13 +29,13 @@ async function unlock(){
   if(muted||!window.AudioContext)return;
   if(audio){await audio.resume();return}
   audio=new AudioContext();
-  ambience=createRainSound(audio);
-  await Promise.all([...gunshots,...movementClips,...reloadClips,'ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
+  ambience=createRainSound(audio,clips);
+  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.map((_,i)=>'Brief'+i)].map(async n=>{
     const response=await fetch('/Content/AudioPCM/'+n+'.wav');
     clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
 }
-function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0){
+function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0,delay=0){
   if(!audio||muted||!clips[name])return;
   const src=audio.createBufferSource();
   const vol=audio.createGain();vol.gain.value=gain;
@@ -48,18 +50,35 @@ function sound(name,gain=.45,rate=1,pan=0,muffled=false,offset=0){
     const stereo=audio.createStereoPanner();stereo.pan.value=pan;
     output.connect(stereo);output=stereo;
   }
-  output.connect(vol);vol.connect(audio.destination);src.start(0,offset);return src;
+  output.connect(vol);vol.connect(audio.destination);src.start(delay?audio.currentTime+delay:0,offset);return src;
 }
 function radio(name){
   if(voice)voice.stop();
   voice=sound(name,.84);
+}
+function stopImpacts(){
+  for(const voice of activeImpacts)voice.stop();
+  activeImpacts.clear();
+}
+function impactSound(kind,hit,target,wet){
+  // Let the local report lead the sound returning from the struck surface.
+  const name='Impact'+kind[0].toUpperCase()+kind.slice(1);
+  const distance=hit.distance;
+  const gain=(target>=0?.38:.72)/(1+.085*distance);
+  const rate=(1+(Math.random()-.5)*.13)*(1-.055*wet);
+  const delay=.034+distance/343;
+  const source=sound(name,gain,rate,0,distance>42,0,delay);
+  if(source){
+    activeImpacts.add(source);
+    source.onended=()=>activeImpacts.delete(source);
+  }
 }
 function stopHandling(){
   handlingSound?.stop();
   handlingSound=null;
 }
 function quiet(){
-  stopHandling();
+  stopImpacts();stopHandling();
   volume=0;
   ambience?.(0);
   if(voice)voice.stop();voice=null;
@@ -123,11 +142,11 @@ async function setup(){
     wet=mix.rain>.2;
     const level=active&&!muted?Math.round(10*mix.rain)*.087:0;
     if(ambience&&level!==volume){ambience(level);volume=level}
-    if(level)ambience?.setListener(p.stage===0||p.stage===5?p.x:50,p.y,yaw);
+    if(level)ambience?.setListener(p.x,p.y,yaw,mix.drips,p.stage===0||p.stage===5);
     if(active&&mix.thunder)sound('Thunder',.96);
   }
   function reset(i,tour=false){
-    ++session;cancelAnimationFrame(previewFrame);stopHandling();clearInput();gait.reset();
+    ++session;cancelAnimationFrame(previewFrame);stopImpacts();stopHandling();clearInput();gait.reset();
     selected=i;core.begin(i,+tour);core.equip(...book.gear);
     p=read();zoom=p.zoom;ended=paused=false;
     yaw=0;pitch=0;bob=step=aim=0;
@@ -245,7 +264,7 @@ async function setup(){
     if(!active||!core.shoot())return;
     const gain=[.53,.44,.62][p.gun]*(p.quiet?.25:1);
     sound(gunshots[p.gun],gain,(p.quiet?.91:1)+.04*(Math.random()-.5),0,!!p.quiet);
-    const index=world.shoot(core);
+    const index=world.shoot(core,impactSound);
     if(index>=0){core.contact(index);sound('Hit',.54)}
     p=read();display();
     if(p.status)stop(true);

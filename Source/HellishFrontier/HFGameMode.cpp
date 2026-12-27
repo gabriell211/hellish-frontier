@@ -2,6 +2,7 @@
 
 #include "HFCharacter.h"
 #include "HFHUD.h"
+#include "HFImpacts.h"
 #include "HFTraining.h"
 #include "HFWeather.h"
 #include "Components/DirectionalLightComponent.h"
@@ -52,6 +53,8 @@ namespace
         Part->SetGenerateOverlapEvents(false);
         Part->GetOwner()->Tags.Add(TEXT("HFOutdoor"));
         if (Name==TEXT("Stands")) Part->GetOwner()->Tags.Add(TEXT("HFStands"));
+        if (Name==TEXT("Range")) Part->GetOwner()->Tags.Add(TEXT("HFRange"));
+        if (Name==TEXT("Pickup")) Part->GetOwner()->Tags.Add(TEXT("HFPickup"));
         Part->RegisterComponent();
         return Part;
     }
@@ -126,11 +129,13 @@ void AHFGameMode::StartPlay()
         RoomLights.Add(Lamp);
     }
     Weather=Morning(World);
+    Impacts=World->SpawnActor<AHFImpacts>();
     SelectArea(0,false);
     Super::StartPlay();
 }
 
 AHFWeather* AHFGameMode::GetWeather() const { return Weather.Get(); }
+AHFImpacts* AHFGameMode::GetImpacts() const { return Impacts.Get(); }
 
 void AHFGameMode::SelectArea(int32 Stage, bool bExplore)
 {
@@ -148,7 +153,8 @@ void AHFGameMode::SelectArea(int32 Stage, bool bExplore)
             (Stage==2 && Id==TEXT("Urban")) ||
             (Stage==3 && Id==TEXT("Course")) ||
             (Stage==6 && Id==TEXT("Workshop"));
-        Show(Pair.Value,bShow,Id!=TEXT("Hills") && Id!=TEXT("Palms"));
+        // Leaves and trunks now receive both rain and projectile queries.
+        Show(Pair.Value,bShow,Id!=TEXT("Hills"));
     }
     for (UPointLightComponent* Lamp : RoomLights) Lamp->SetVisibility(Stage==6);
     for (UStaticMeshComponent* Door : Doors) Show(Door,Stage==2,true);

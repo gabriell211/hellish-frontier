@@ -10,6 +10,7 @@ class USoundWaveProcedural;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
+enum class EHFSurface : uint8;
 class UMaterialInstanceDynamic;
 class USkyLightComponent;
 
@@ -21,6 +22,15 @@ struct FHFRainPath
     float Distance;
     float Travel;
     float Speed;
+    EHFSurface Surface;
+};
+
+struct FHFDrip
+{
+    FHFRainPath Path;
+    float Delay;
+    float Radius;
+    bool bEave;
 };
 
 struct FHFSplash
@@ -75,6 +85,15 @@ private:
     TObjectPtr<USoundWaveProcedural> StreamedRain;
 
     UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> Eaves;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> Leaves;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundWaveProcedural> EaveLoop;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundWaveProcedural> LeafLoop;
+
+    UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Skyline;
 
     FHFRainAudio Sound;
@@ -85,11 +104,13 @@ private:
     float ThunderLeft = 0.f;
     float Lightning = 0.f;
     TArray<FHFRainPath> Paths;
+    TArray<FHFDrip> Drips;
     TArray<FHFSplash> Splashes;
     FRandomStream SprayRandom{7408};
     int32 NextSplash = 0;
     TArray<FTransform> Poses;
     float Strength = 0.f;
+    float LocalTimer = 0.f;
     bool bRaining = false;
     bool bPrepared = false;
 
@@ -97,6 +118,8 @@ private:
     void PrepareRain();
     void UpdateAtmosphere();
     void UpdateRainSound();
+    void UpdateLocalRain(float DeltaSeconds);
+    void UpdateDrips(float DeltaSeconds, float Gravity);
     void Spray(const FHFRainPath& Path, float AgeAtStart, float Gravity);
     void UpdateSplashes(float DeltaSeconds, float Gravity);
 };

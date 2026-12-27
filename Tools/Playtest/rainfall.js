@@ -72,7 +72,8 @@ function hoodDrops(context) {
   return buffer;
 }
 
-export function createRainSound(context) {
+export function createRainSound(context, clips={}) {
+  let streams={}, lastCheck=-1, previousSites;
   let buffers, bus, voices, start = 0, end = 0, from = 0, target = 0;
   let hoodBuffer, hood, panner, lastGain, lastPan;
 
@@ -110,14 +111,52 @@ export function createRainSound(context) {
       // bus, so even an in-flight stop cannot cut off the new ambience.
       for (const voice of voices) voice.stop(end + .005);
       bus = voices = hood = panner = undefined;
+      streams={};previousSites=undefined;lastCheck=-1;
+    }
+  }
+
+  // Two phase-independent loops. The strongest nearby drop and the
+  // weighted centre of the local splashes control loudness and bearing.
+  function dripField(sites,x,y,yaw){
+    const now=context.currentTime;
+    if(sites===previousSites&&now-lastCheck<.065)return;
+    lastCheck=now;previousSites=sites;
+    for(const [type,file,reach,volume] of [['roof','RainEaves',5.8,.41],['leaf','RainLeaves',3.6,.43]]){
+      if(!clips[file])continue;
+      let weight=0,bearing=0,loudness=0;
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      if(sites)for(const site of sites){
+        if(site[2]!==type)continue;
+        const dx=site[0]-x,dy=site[1]-y,d2=dx*dx+dy*dy;
+        if(d2>=reach*reach)continue;
+        const d=Math.sqrt(d2),level=(1-d/reach)**2;
+        loudness=Math.max(loudness,level);
+        weight+=level;
+        bearing+=level*(c*dx-s*dy)/Math.max(.7,d);
+      }
+      if(!streams[type]){
+        if(!weight)continue;
+        const loop=context.createBufferSource(),local=context.createGain();
+        const stereo=context.createStereoPanner?.();
+        loop.buffer=clips[file];loop.loop=true;loop.connect(local);
+        local.gain.value=0;
+        if(stereo){local.connect(stereo);stereo.connect(bus)}else local.connect(bus);
+        loop.start(now,Math.random()*loop.buffer.duration);
+        voices.push(loop);
+        streams[type]={stereo,local};
+      }
+      const {local,stereo}=streams[type];
+      local.gain.setTargetAtTime(loudness*volume,now,.095);
+      stereo?.pan.setTargetAtTime(weight?.75*bearing/weight:0,now,.065);
     }
   }
 
   // Optional, in world metres. A renderer that supplies only update(level)
   // keeps the original stereo ambience without allocating the local layer.
-  update.setListener = (x, y, yaw) => {
+  update.setListener = (x, y, yaw, sites, village=true) => {
     if (!bus || !Number.isFinite(x + y + yaw)) return;
-    const dx = -3.34 - x, dy = 9.4 - y;
+    dripField(sites,x,y,yaw);
+    const dx = village ? -3.34-x : 50, dy = 9.4-y;
     const d2 = dx * dx + dy * dy;
     const cutoff = 5.4;
     if (d2 >= cutoff * cutoff && (!hood || lastGain === 0)) return;

@@ -62,7 +62,13 @@ namespace HFAudio
                 ReadClip(TEXT("StepStone1.wav")), ReadClip(TEXT("StepStone2.wav")),
                 ReadClip(TEXT("StepWet1.wav")), ReadClip(TEXT("StepWet2.wav")),
                 ReadClip(TEXT("StepWood1.wav")), ReadClip(TEXT("StepWood2.wav")),
-                ReadClip(TEXT("StepDirt1.wav")), ReadClip(TEXT("StepDirt2.wav")), ReadClip(TEXT("Slide.wav"))
+                ReadClip(TEXT("StepDirt1.wav")), ReadClip(TEXT("StepDirt2.wav")), ReadClip(TEXT("Slide.wav")),
+                ReadClip(TEXT("ImpactStone.wav")), ReadClip(TEXT("ImpactMetal.wav")),
+                ReadClip(TEXT("ImpactGlass.wav")), ReadClip(TEXT("ImpactWood.wav")),
+                ReadClip(TEXT("ImpactLeaf.wav")), ReadClip(TEXT("ImpactEarth.wav")),
+                ReadClip(TEXT("ImpactRubber.wav")), ReadClip(TEXT("ImpactCloth.wav")),
+                ReadClip(TEXT("ImpactWater.wav")), ReadClip(TEXT("RainEaves.wav")),
+                ReadClip(TEXT("RainLeaves.wav"))
             };
             static_assert(UE_ARRAY_COUNT(Library) == static_cast<int32>(ECue::Count));
             return Library[static_cast<int32>(Cue)];
@@ -75,7 +81,42 @@ namespace HFAudio
         Clip(ECue::Shot);
     }
 
-    UAudioComponent* Play(const UObject* WorldContext, ECue Cue, float Volume, float Pitch)
+    USoundWaveProcedural* UpdateLoop(UAudioComponent* Channel, USoundWaveProcedural* Wave,
+                                    ECue Cue, float Volume)
+    {
+        if (!Channel) return nullptr;
+        if (Volume<=.001f)
+        {
+            if (Wave)
+            {
+                Channel->Stop();
+                Channel->SetSound(nullptr);
+            }
+            return nullptr;
+        }
+        const auto& Bytes=Clip(Cue);
+        if (Bytes.IsEmpty()) return nullptr;
+        const bool bStart=Wave==nullptr;
+        if (bStart)
+        {
+            Wave=NewObject<USoundWaveProcedural>(Channel);
+            Wave->SetSampleRate(SampleRate);
+            Wave->NumChannels=1;
+            Wave->Duration=INDEFINITELY_LOOPING_DURATION;
+            Wave->bLooping=false;
+            Channel->SetSound(Wave);
+        }
+        // Feed complete seamless cycles from the game thread whenever the
+        // FIFO drops below 250 ms. No timer or audio-thread UObject access.
+        if (Wave->GetAvailableAudioByteCount()<SampleRate/2)
+            Wave->QueueAudio(Bytes.GetData()+HeaderBytes,Bytes.Num()-HeaderBytes);
+        Channel->SetVolumeMultiplier(Volume);
+        if (bStart) Channel->Play();
+        return Wave;
+    }
+
+    UAudioComponent* Play(const UObject* WorldContext, ECue Cue, float Volume, float Pitch,
+                          const FVector* Location, USoundAttenuation* Attenuation)
     {
         const TArray<uint8>& Bytes = Clip(Cue);
         if (Bytes.IsEmpty() || Volume<=0.f || Pitch<=0.f) return nullptr;
@@ -89,8 +130,9 @@ namespace HFAudio
         Voice->Duration = Seconds;
         Voice->bLooping = false;
         Voice->QueueAudio(Bytes.GetData() + HeaderBytes, Count);
-        UAudioComponent* Playing = UGameplayStatics::SpawnSound2D(
-            WorldContext, Voice, Volume, Pitch, 0.f, nullptr, false, true);
+        UAudioComponent* Playing = Location ? UGameplayStatics::SpawnSoundAtLocation(
+            WorldContext, Voice, *Location, FRotator::ZeroRotator, Volume, Pitch, 0.f, Attenuation) :
+            UGameplayStatics::SpawnSound2D(WorldContext, Voice, Volume, Pitch, 0.f, nullptr, false, true);
         // A procedural stream may return silence forever after draining its FIFO.
         // The component is auto-destroyed when this scheduled stop completes.
         if (Playing) Playing->StopDelayed(Seconds/Pitch + .05f);

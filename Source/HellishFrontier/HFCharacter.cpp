@@ -1,6 +1,7 @@
 #include "HFCharacter.h"
 #include "HFCareer.h"
 #include "HFGameMode.h"
+#include "HFImpacts.h"
 #include "Components/AudioComponent.h"
 #include "HFWeather.h"
 
@@ -166,6 +167,8 @@ void AHFCharacter::SaveProgress()
 void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 {
     StopHandlingSound();
+    if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>())
+        if (auto* Effects=Mode->GetImpacts()) Effects->Clear();
     Session.Begin(Stage);
     Session.Exploring=bTour;
     bTrigger=bWantsAim=bWantsSprint=bImproved=bFinalized=bHelp=false;
@@ -378,7 +381,8 @@ void AHFCharacter::FireShot()
     const FRotator Aim=GetControlRotation();
     const FVector Direction=Aim.Vector();
     const FVector Side=FRotator(0,Aim.Yaw,0).RotateVector(FVector::RightVector);
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(HFShot),true,this);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(HFShot),true,this);
+    Query.bReturnFaceIndex=true;
     FVector Previous=Origin;
     // Follow the curved trajectory in precision mode, stopping at first contact.
     const int32 Span=Session.Stage==4 ? 3 : 150;
@@ -389,6 +393,11 @@ void AHFCharacter::FireShot()
         if (GetWorld()->LineTraceSingleByChannel(Trace,Previous,Point,ECC_Visibility,Query))
         {
             const int32 Index=Mode->TargetIndex(Trace.GetActor());
+            if (auto* Effects=Mode->GetImpacts())
+            {
+                const auto* Weather=Mode->GetWeather();
+                Effects->Strike(Trace,Index!=INDEX_NONE,Weather && Weather->IsRaining());
+            }
             if (Index!=INDEX_NONE && Session.Target(Index).Alive)
             {
                 Session.Hit(Index);

@@ -94,12 +94,16 @@ assert png('Mantiqueira')[:2]==(1774,887)
 for image in ('Nuvem','Cal'):
     png(image)
 assert png('Contact') == (1024,2816,8,0)
-assert png('Abrigo') == (512,1408,8,0)
+assert png('Canopy') == png('Abrigo') == (512,1408,8,0)
+w,h,b,d=png('Runoff')
+assert w==7 and 0<h<4096 and (b,d)==(8,2)
 for name in ('Course','Range','Urban','Workshop'):
     assert png('Cover'+name)==(512,1408,8,0)
 for i in range(7):
     assert png(f'Preview{i}')[:2]==(480,270)
 sounds={'Shot','Hit','ThreadOn','ThreadOff','Reload07','Reload09','Reload12','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
+        'RainEaves','RainLeaves',
+        *('Impact'+kind for kind in ('Stone','Metal','Glass','Wood','Leaf','Earth','Rubber','Cloth','Water')),
         *(f'Brief{i}' for i in range(7)),
         *(f'Step{floor}{i}' for floor in ('Wet','Dirt','Wood','Stone') for i in (1,2))}
 audio_cpp=(root/'Source/HellishFrontier/HFAudio.cpp').read_text()

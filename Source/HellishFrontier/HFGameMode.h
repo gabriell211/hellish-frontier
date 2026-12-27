@@ -5,6 +5,7 @@
 #include "HFGameMode.generated.h"
 
 class AHFWeather;
+class AHFImpacts;
 class UPointLightComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -22,6 +23,7 @@ public:
     void Sync(const FHFTraining& Session);
     int32 TargetIndex(const AActor* Actor) const;
     AHFWeather* GetWeather() const;
+    AHFImpacts* GetImpacts() const;
 
 private:
     UPROPERTY(Transient)
@@ -42,6 +44,8 @@ private:
     TObjectPtr<UStaticMesh> Bot;
     UPROPERTY(Transient)
     TObjectPtr<AHFWeather> Weather;
+    UPROPERTY(Transient)
+    TObjectPtr<AHFImpacts> Impacts;
 
     int32 Area = INDEX_NONE;
     bool bTour = false;
