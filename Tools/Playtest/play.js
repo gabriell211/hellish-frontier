@@ -31,7 +31,7 @@ async function unlock(){
   if(audio){await audio.resume();return}
   audio=new AudioContext();
   ambience=createRainSound(audio,clips);
-  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'ArmorHit','KnifeSwing','Medkit','TireLeak','GlassBreak','RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.slice(0,7).map((_,i)=>'Brief'+i)].map(async n=>{
+  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'ArmorHit','KnifeSwing','Medkit','GrenadeThrow','GrenadeBlast','GrenadeBounce','TireLeak','GlassBreak','RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.slice(0,7).map((_,i)=>'Brief'+i)].map(async n=>{
     const response=await fetch('/Content/AudioPCM/'+n+'.wav');
     clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
@@ -302,10 +302,22 @@ async function setup(){
     fire=scope=false;wheel=0;noticeUntil=0;
     p=read();syncHandlingSound();display();
   }
+  function throwGrenade(){
+    if(!active||busy()||p.tour||p.stage===3)return;
+    if(!core.toss(yaw,pitch)){
+      notice=!(p.kit&8)?'Equipe a granada no arsenal':p.stage!==5?'Granada disponível na arena':
+        !p.grenades?'Granada já usada':'Aguarde um instante';
+      noticeUntil=performance.now()+1400;
+      return;
+    }
+    fire=scope=false;wheel=0;noticeUntil=0;
+    p=read();syncHandlingSound();display();
+  }
+  $('toss').onclick=throwGrenade;
   $('slash').onclick=()=>useTool(false);
   $('heal').onclick=()=>useTool(true);
   $('map').onclick=$('fieldMap').onclick=()=>openPanel('atlas');
-  const busy=()=>!!(p.reload||p.attach||p.slash||p.heal);
+  const busy=()=>!!(p.reload||p.attach||p.slash||p.heal||p.toss);
   const variable=()=>scope&&!p.tour&&p.stage!==3&&p.gun!==1&&!busy();
   function adjustZoom(delta){
     if(!active||!variable())return;
@@ -315,10 +327,10 @@ async function setup(){
   function syncHandlingSound(){
     if(!busy()){stopHandling();return}
     if(handlingSound||!active)return;
-    const clip=p.slash?'KnifeSwing':p.heal?'Medkit':p.reload?reloadClips[p.gun]:p.quiet?'ThreadOff':'ThreadOn';
+    const clip=p.toss?'GrenadeThrow':p.slash?'KnifeSwing':p.heal?'Medkit':p.reload?reloadClips[p.gun]:p.quiet?'ThreadOff':'ThreadOn';
     // Start on the matching frame, including when resuming after a pause.
     if(!clips[clip])return;
-    const elapsed=p.slash ? .55-p.slash : p.heal ? 1.2-p.heal : clips[clip].duration-(p.reload||p.attach);
+    const elapsed=p.toss ? .70-p.toss : p.slash ? .55-p.slash : p.heal ? 1.2-p.heal : clips[clip].duration-(p.reload||p.attach);
     const offset=Math.max(0,elapsed);
     handlingSound=sound(clip,p.reload?.62:.5,1,-.08,false,offset);
   }
@@ -367,7 +379,7 @@ async function setup(){
     const course=p.stage===3, bots=p.stage===5, arsenal=p.stage===6, plaza=p.stage===7;
     $('bearing').hidden=!bots||p.damage<=0;
     if(bots&&p.damage>0)$('bearing').style.transform='translate(-50%,-50%) rotate('+(hitAngle-yaw)+'rad)';
-    const status=p.attach?(p.quiet?'detach':'attach'):p.reload?'reload':p.heal?'heal':p.slash?'slash':'';
+    const status=p.attach?(p.quiet?'detach':'attach'):p.reload?'reload':p.heal?'heal':p.slash?'slash':p.toss?'toss':'';
     const now=performance.now();
     $('quickKit').hidden=course||!!p.tour||!p.kit;
     $('armorRow').hidden=!(p.kit&1);
@@ -379,10 +391,17 @@ async function setup(){
     $('heal').hidden=!(p.kit&4);
     $('medCount').textContent=p.meds;
     $('heal').classList.toggle('spent',!p.meds);
-    $('utility').hidden=!p.heal&&noticeUntil<=now;
+    const nearby=p.fuse>0&&p.fuse<1.15&&Math.hypot(p.gx-p.x,p.gy-p.y,p.gz-p.z-.95)<4;
+    $('toss').hidden=!(p.kit&8);
+    $('nadeCount').textContent=p.grenades;
+    $('toss').classList.toggle('spent',!p.grenades&&!p.fuse&&!p.toss);
+    $('toss').classList.toggle('live',p.fuse>0);
+    $('toss').style.setProperty('--fuse',100*p.fuse/1.65+'%');
+    $('utility').classList.toggle('hazard',nearby);
+    $('utility').hidden=!p.heal&&noticeUntil<=now&&!nearby;
     if(!$('utility').hidden){
-      $('utility').firstElementChild.textContent=p.heal?'USANDO KIT MÉDICO':notice;
-      $('utility').lastElementChild.hidden=!p.heal;
+      $('utility').firstElementChild.textContent=nearby?'GRANADA PERTO':p.heal?'USANDO KIT MÉDICO':notice;
+      $('utility').lastElementChild.hidden=!p.heal||nearby;
       $('utility').style.setProperty('--progress',(1-p.heal/1.2)*100+'%');
     }
     if(hud.dataset.action!==status)hud.dataset.action=status;
@@ -442,6 +461,23 @@ async function setup(){
     if(!crossing)gait.advance(p,next,sprint&&!scope,wet,scope);
     if(p.attach&&!next.attach)book.equip(next.gun,next.optic,next.quiet);
     if(next.stage===5){
+      const detonation=next.blast>0&&!p.blast;
+      if(detonation||next.bounce){
+        const dx=next.gx-next.x,dy=next.gy-next.y;
+        const distance=Math.hypot(dx,dy,next.gz-next.z-next.eye);
+        const bearing=Math.atan2(dx,dy);
+        const source=sound(detonation?'GrenadeBlast':'GrenadeBounce',
+          (detonation?1.06:.64)/(1+.055*distance),detonation?1:.96+Math.random()*.09,
+          .82*Math.sin(bearing-yaw),distance>22,0,distance/343);
+        if(source){
+          activeImpacts.set(source,null);
+          source.onended=()=>activeImpacts.delete(source);
+        }
+        if(detonation){
+          if(next.health<p.health||next.armor<p.armor)hitAngle=bearing;
+          if(next.hits>p.hits)sound('Hit',.48,1,0,false,0,.095);
+        }
+      }
       const report=(shot,contact)=>{
         const dx=shot.x-next.x,dy=shot.y-next.y;
         const distance=Math.hypot(dx,dy),bearing=Math.atan2(dx,dy);
@@ -518,7 +554,7 @@ async function setup(){
   document.addEventListener('keydown',e=>{
     if(e.repeat||$('manual').open||e.altKey||e.metaKey)return;
     const key=e.code;
-    const slot=['KeyZ','KeyN','KeyJ'].indexOf(key);
+    const slot=['KeyZ','KeyN','KeyJ','KeyK'].indexOf(key);
     if(slot!==-1&&selected===6&&!$('atlas').open){
       toggleKit(1<<slot);return;
     }
@@ -551,6 +587,7 @@ async function setup(){
     if(key==='KeyR')reload();
     if(key==='KeyQ')useTool(false);
     if(key==='KeyX')useTool(true);
+    if(key==='KeyT')throwGrenade();
     if(key==='KeyH'){begin(0,!p.tour);render()}
   });
   document.addEventListener('keyup',e=>keys.delete(e.code));

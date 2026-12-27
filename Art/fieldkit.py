@@ -1,7 +1,8 @@
 """Equipment for Serra do Sino. Author in mm, export in metres via armory.py.
 
-The field kit and carrier face -Y. The knife's broad face also looks towards
--Y, point to +X. KnifeHand is a complete eye-relative right-hand viewmodel.
+The field kit, grenade and carrier face -Y. The knife's broad face also looks towards
+-Y, point to +X.
+KnifeHand, GrenadeHand and ThrowHand are eye-relative viewmodels.
 """
 from math import cos, sin, tau, pi
 from mathutils import Matrix
@@ -309,6 +310,11 @@ def knife_hand():
          (22,-59,1),(28,-59,-8),(34,-57,-16),(39,-54,-24)])
     hem([(21,-65,-18),(26,-67,-23),(31,-69,-30),(35,-68,-39),
          (38,-64,-45),(41,-57,-50),(44,-48,-54)])
+    sleeve(p,wrist)
+    p.commit()
+
+
+def sleeve(p,wrist):
     # Ribbed cuff and a gathered sleeve swept down and out of frame.
     arm=V((.57,-.704,-.417)).normalized()
     v=arm.cross(Z).normalized()
@@ -327,8 +333,166 @@ def knife_hand():
     p.box(OLIVE,center+n*4,(22,38,5),2,turn)
     for i in (-1,0,1):
         p.box(TAPE,center+n*7+v*(i*8),(14,4,1.5),.65,turn)
+
+
+# Upright display prop and camera-space pose share the same shell.
+THROW_CENTER=V((114,350,-85))
+THROW_POSE=rot(-.27,'Z')@rot(-.21,'Y')@rot(-.10)
+
+
+def grenade(held=False):
+    """HF-04 training prop, with grooved grip tiles and a luminous game marker."""
+    p=Model('Grenade')
+    gold='Ouro'
+    def wrap(key,profile):
+        p.lathe(mat(key),(0,0,0),Z,profile,48)
+
+    wrap(RUBBER,[(-68,18),(-66,23),(-59,28),(-48,32),(-37,34),
+                 (-19,35),(3,34.8),(17,32.6),(27,28),(36,18),(37,13)])
+    wrap(STEEL,[(-71,16),(-69,20),(-66,22),(-65,22),(-64,20)])
+    wrap(RIM,[(-68,21),(-67,22.5),(-66,22)])
+    # Slightly tapered panels wrap the curvature. Dark negative space
+    # between rows and a pair of thin raised lips catch the rim lighting.
+    rows=[(-65,-52,23,31),(-50,-34,31.8,36.5),(-32,-14,37,38),
+          (-12,6,38,36.9),(20,28,34,30),(29.6,37,29,19)]
+    divisions=12
+    for j in range(divisions):
+        theta=(j+.5)*tau/divisions
+        for k,(bottom,top,r0,r1) in enumerate(rows):
+            if k==3 and j in (0,divisions-1):continue
+            tiles=[]
+            for z,r in ((bottom,r0),(top,r1)):
+                for i in range(5):
+                    a=theta+(.5*i-1)*(pi/divisions-.027)+(.028 if k%2 else -.028)
+                    for d in (r-4.2,r):
+                        tiles.append((d*sin(a),-d*cos(a),z))
+            faces=[(0,1,11,10),(8,9,19,18)]
+            for i in range(0,8,2):
+                faces.extend([(i,i+1,i+3,i+2),(i+10,i+11,i+13,i+12),
+                              (i,i+2,i+12,i+10),(i+1,i+3,i+13,i+11)])
+            p.make(mat(OLIVE if k in (0,5) else CANVAS),tiles,faces,.86)
+        pose=rot(theta,'Z')
+        for z,d in ((-42,34.5),(-23,37.4)):
+            p.box(OLIVE,pose@V((0,-d,z)),(10,1.4,2.4),.61,
+                  pose@rot(.29 if z==-23 else .23))
+        p.box(BLACK,pose@V((0,-36.45,10.78)),(2.6,1.56,4.03),.38,pose@rot(.47,'Y'))
+    wrap(BLACK,[(6.5,34.9),(7.5,36.4),(17.6,34.9),(19,33.1)])
+    wrap(gold,[(7.9,36.4),(8.6,36.9),(17.2,35.6),(17.9,34.8)])
+    wrap(RED,[(13.4,36.4),(15.8,35.97)])
+    wrap(RIM,[(-13.7,35),(-13.4,36.7),(-13.1,36.7),(-12.7,35)])
+    p.box(OLIVE,(0,-33.7,-3),(36.5,7.1,18),1.8,steps=2)
+    p.box(BLACK,(0,-37.4,-3),(34,2,15),.88)
+    p.text(WHITE,'HF-04',(0,-38.55,-2.6),X,Z,6.3,1.03)
+    for s in SIDES:
+        p.pin(RIM,(s*14.75,-38.58,-8.4),Y,.73,.55,10)
+        p.box(gold,(s*8,-38.58,-8.5),(6,.29,.71),.1)
+    # A compact overhanging top with a satin lever and a bright loop.
+    wrap(BLACK,[(34,17),(36,21),(38.4,21),(40,18),(44,18),(45,15)])
+    wrap(RIM,[(38.2,20),(38.7,21),(40,20)])
+    wrap(gold,[(41,18.5),(42.8,18.5)])
+    p.box(STEEL,(0,0,50),(33,28,19),4,steps=2)
+    p.box(BLACK,(-2,0,54),(32,24,17),3,steps=2)
+    p.box(OLIVE,(-.5,0,55),(30,28,10),1.4)
+    for x in (-11,11):
+        p.pin(RIM,(x,0,53),Y,5.5,31,20,.67)
+        p.screw((x,-15.7,53),-Y,3.45)
+    for x in (-4,0,4):
+        p.box(gold,(x,-14.3,53),(1.5,1.1,5),.4,rot(.25,'Y'))
+    strap=[(-20,57),(-19,64),(-14,67),(12,67),(17,64),(29,48),
+           (39,26),(43,6),(43,-20),(42,-26)]
+    web(p,RIM,[(x,0,z) for x,z in strap],19,5,12,Y)
+    web(p,BLACK,[(x+.7,0,z+1) for x,z in strap],15,5,12,Y)
+    p.box(STEEL,(0,0,69.85),(22,13,2),.92)
+    for x in range(-7,9,4):
+        p.box(RIM,(x,0,70.8),(1.7,10,.71),.27)
+    p.box(gold,(44.9,0,-15),(2,17,10),.9)
+    p.box(OLIVE,(44.6,0,-2),(2.4,17,14),.9)
+    # Round-section steel loop with a small contrasting tag.
+    p.ring(STEEL,(-18,-16,53),Y,5.8,3.1,5,.81,18)
+    normal=V((-.24,-1,.10)).normalized()
+    u=normal.cross(Z).normalized()
+    v=normal.cross(u)
+    center=V((-34,-20,48))
+    p.lathe(mat('Cromo'),center,normal,[(1.83*cos(tau*i/8),16+1.83*sin(tau*i/8))
+                                       for i in range(8)],32,True)
+    p.box(RED,center+u*15.7,(5,5,11),1.7,Matrix((u,-normal,v)).transposed(),2)
+    prop=p.commit()
+    if held:
+        prop.matrix_world=Matrix.Translation(.001*THROW_CENTER)@THROW_POSE.to_4x4()
+
+
+def grenade_hand(released=False):
+    """Both poses share the wrist and sleeve so release never jumps in space."""
+    if not released:
+        grenade(True)
+    p=Model('ThrowHand' if released else 'GrenadeHand')
+    def point(x,y,z):
+        return THROW_CENTER+THROW_POSE@V((x,y,z))
+    def pad(key,path,stitching=False):
+        p.sweep(mat(key),[(*point(x,y,z),w,h) for x,y,z,w,h in path],
+                up=THROW_POSE@Z,sides=14,detail=3,wrinkled=stitching,
+                seams=[(4,mat(TAPE)),(11,mat(OLIVE))] if stitching else [])
+    # Thumb nearest the camera, four finger pads curl around the far side.
+    wrist=point(64,-37,-51)
+    pad(OLIVE,[(64,-37,-51,38,31),(58,-25,-36,32,39),(55,-14,-23,24,45),
+               (53,5,-18,20,46),(48,20,-16,18,42),(37,34,-17,14,38)],True)
+    for i in range(4):
+        z=10-20*i
+        r=(.97,1,1,.82)[i]
+        if released:
+            spread=1.45-i
+            reach=(1.08,1,.94,.77)[i]
+            joints=[(51,9,12,11),(46,25,12,11),(35,39,11,11),
+                    (16,56,11,10),(-7,69,10,10),(-26,74,9,9),(-34,74,6,6),(-36,73,3,3)]
+            def open_digit(x,y):
+                return (47+(x-47)*reach,15+(y-15)*reach+(i-1)*5,
+                        z-2+(51-x)*spread*.16+(51-x)*(.38 if i==0 else 0))
+            pad(OLIVE,[(*open_digit(x,y),w*r,h*r) for x,y,w,h in joints])
+            pad(TAPE,[(*open_digit(x,y),w*r,h*r) for x,y,w,h in
+                     [(25,41,4,5),(10,50,5,8),(-8,60,4,7),(-22,64,3,4)]])
+            pad(OLIVE,[(*open_digit(x,y),w*r,h*r) for x,y,w,h in
+                      [(-11,61,4,5),(-20,65,5,7),(-31,67,4,6),(-36,71,3,4)]])
+        else:
+            finger=[(51,9,12,11),(46,25,12,11),(33,39,12,11),(14,47,11,11),
+                    (-7,48,11,10),(-25,41,10,10),(-39,28,10,10),
+                    (-46,14,10,9),(-47,2,9,8),(-45,-4,6,6)]
+            pad(OLIVE,[(x*r,y*r,z-abs(x)*.061,w*r,h*r) for x,y,w,h in finger])
+            pad(TAPE,[(x*r,y*r,z-1,w*r,h*r) for x,y,w,h in
+                     [(-40,37,4,5),(-49,23,4,8),(-53,13,4,7),(-53,6,3,4)]])
+        pad(OLIVE,[(48,8,z,7,8),(52,23,z,9,9),(42,37,z,9,9),(32,45,z,6,8)])
+    if released:
+        pad(OLIVE,[(55,-27,-39,23,24),(44,-35,-21,22,19),(29,-37,-5,19,17),
+                   (11,-36,12,15,14),(-5,-30,24,14,13),(-19,-22,32,13,12),
+                   (-26,-16,39,10,10),(-31,-12,42,6,6)],True)
+        pad(OLIVE,[(31,-51,-3,5,8),(18,-51,6,6,10),(6,-49,15,5,11),
+                   (-6,-43,24,5,10),(-14,-38,28,3,7)])
+        pad(TAPE,[(-9,-40,27,4,9),(-18,-34,32,4,8),(-26,-26,40,4,7),(-30,-19,42,3,4)])
+        # Curved palm pads visible only in the open silhouette.
+        for z in (-35,-15,5):
+            pad(OLIVE,[(28,-6,z,5,7),(31,9,z,6,9),(32,22,z,6,8),(29,36,z,5,7)])
+    else:
+        pad(OLIVE,[(55,-27,-39,23,24),(45,-37,-26,22,19),(27,-45,-20,18,17),
+                   (8,-49,-21,15,14),(-9,-48,-20,14,13),(-23,-43,-17,13,12),
+                   (-33,-36,-15,11,11),(-39,-29,-14,6,7)],True)
+        pad(OLIVE,[(27,-60,-21,5,8),(14,-63,-20,5,10),(0,-63,-20,5,11),
+                  (-14,-58,-19,5,10),(-22,-55,-19,3,7)])
+        for i in range(3):
+            x=8*i
+            ridge=[(x-12,-60,-11),(x-10,-68,-17),(x-9,-68,-23),(x-8,-62,-28)]
+            p.sweep(mat(TAPE),[(*point(*v),2,2) for v in ridge],up=THROW_POSE@X,
+                    sides=8,detail=3)
+        pad(OLIVE,[(-39,-35,-14,2,4),(-34,-45,-16,3,7),(-27,-53,-18,3,8),
+                   (-22,-54,-18,3,7)])
+    pad(OLIVE,[(31,-57,-34,3,6),(43,-55,-29,5,13),(55,-47,-24,7,16),
+               (66,-34,-20,7,19),(71,-19,-16,6,18),(73,-5,-12,4,9)])
+    for z in (-24,-14,-4):
+        pad(TAPE,[(55,-47,z,3,4),(62,-40,z,4,4),(69,-29,z,4,4),
+                  (74,-18,z,4,4),(73,-11,z,3,4)])
+    sleeve(p,wrist)
     p.commit()
 
 
 def models():
-    return {'Vest':vest,'Knife':knife,'Medkit':medkit,'KnifeHand':knife_hand}
+    return {'Vest':vest,'Knife':knife,'Medkit':medkit,'KnifeHand':knife_hand,
+            'Grenade':grenade,'GrenadeHand':grenade_hand,
+            'ThrowHand':lambda:grenade_hand(True)}

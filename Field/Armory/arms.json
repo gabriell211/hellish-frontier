@@ -820,6 +820,129 @@
           "vertices": 1224
         }
       ]
+    },
+    "Grenade": {
+      "bytes": 1793280,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 888
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 5724
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 3420
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 5232
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 13836
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 19320
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 2532
+        },
+        {
+          "material": "Cromo",
+          "vertices": 1536
+        },
+        {
+          "material": "Giz",
+          "vertices": 504
+        },
+        {
+          "material": "Ouro",
+          "vertices": 2496
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
+        }
+      ]
+    },
+    "GrenadeHand": {
+      "bytes": 3316992,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 888
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 5724
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 3744
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 5232
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 40716
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 25308
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 2532
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 14424
+        },
+        {
+          "material": "Cromo",
+          "vertices": 1536
+        },
+        {
+          "material": "Giz",
+          "vertices": 504
+        },
+        {
+          "material": "Ouro",
+          "vertices": 2496
+        },
+        {
+          "material": "Rebite",
+          "vertices": 552
+        }
+      ]
+    },
+    "ThrowHand": {
+      "bytes": 1599744,
+      "sections": [
+        {
+          "material": "Car_Carbon",
+          "vertices": 324
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 29832
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 5988
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 13848
+        }
+      ]
     }
   }
 }

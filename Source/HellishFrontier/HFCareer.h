@@ -24,11 +24,20 @@ public:
     UPROPERTY(SaveGame)
     bool bSuppressor = false;
     UPROPERTY(SaveGame)
-    int32 Kit = 7;
+    int32 Kit = 15;
+    UPROPERTY(SaveGame)
+    int32 KitVersion = 0;
 
     void Initialize()
     {
-        Kit &= 7;
+        // Older slots lack KitVersion. Keep the player's three original
+        // choices and enable the grenade only on the first upgrade.
+        if (KitVersion<2)
+        {
+            Kit |= 8;
+            KitVersion=2;
+        }
+        Kit &= 15;
         Records.SetNumZeroed(6);
         Medals.SetNumZeroed(6);
         BestTimes.SetNumZeroed(6);

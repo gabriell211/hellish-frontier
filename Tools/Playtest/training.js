@@ -2,7 +2,7 @@
 export async function training(){
   const {instance}=await WebAssembly.instantiateStreaming(fetch('drill.wasm',{cache:'no-cache'}));
   const core=instance.exports;
-  const fields='stage gun optic quiet hits goal shots rounds health wave prompt status x y z eye seconds reload hit recoil damage wind doorA doorB slide accuracy score medal capacity zoom count tour kit armor meds slash heal strike'.split(' ');
+  const fields='stage gun optic quiet hits goal shots rounds health wave prompt status x y z eye seconds reload hit recoil damage wind doorA doorB slide accuracy score medal capacity zoom count tour kit armor meds slash heal strike grenades toss fuse gx gy gz blast bounce'.split(' ');
   const events=fields.length+6*10;
   const data=new Float32Array(core.memory.buffer,core.snapshot(),events+1+12*10);
   function read(){
@@ -43,12 +43,15 @@ export const tasks=['','E   Abrir porta','E   Fechar porta','Espaço   Saltar','
 export const timer=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(Math.floor(t*100)%100).padStart(2,'0');
 export function career(storage){
   const key='serra.provas.v1';
-  const validKit=value=>Number.isInteger(value)&&value>=0&&value<=7;
-  let book={records:Array(6).fill(null),gear:[0,0,0],kit:7};
+  const validKit=value=>Number.isInteger(value)&&value>=0&&value<=15;
+  let book={records:Array(6).fill(null),gear:[0,0,0],kit:15,kitVersion:2};
   try{
     const saved=JSON.parse(storage?.getItem(key));
     if(Array.isArray(saved?.records)&&saved.records.length===6&&Array.isArray(saved.gear)&&saved.gear.length===3){
-      book={records:saved.records,gear:saved.gear,kit:validKit(saved.kit)?saved.kit:7};
+      const mask=validKit(saved.kit)?saved.kit:15;
+      // Old saves predate the grenade toggle. Respect all explicit choices
+      // once the player has used this version of the armory.
+      book={records:saved.records,gear:saved.gear,kit:saved.kitVersion>=2?mask:mask|8,kitVersion:2};
     }
   }catch{}
   const save=()=>{try{storage?.setItem(key,JSON.stringify(book))}catch{}};

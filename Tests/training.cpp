@@ -217,18 +217,19 @@ static void TestKit()
 {
     FHFTraining T;
     assert(!T.Knife() && !T.StartHeal());
-    assert(!T.SetKit(-1) && !T.SetKit(8));
-    for (int Mask=0;Mask<=7;++Mask)
+    assert(!T.SetKit(-1) && !T.SetKit(16));
+    for (int Mask=0;Mask<=15;++Mask)
     {
         T.Begin(6);
         assert(T.SetKit(Mask));
         assert(T.Kit==Mask && T.Armor==((Mask&1)?50:0) && T.Meds==((Mask&4)?1:0));
+        assert(T.Grenades==((Mask&8)?1:0));
         assert(T.Knife()==bool(Mask&2));
     }
 
     // Reusable armory plate. Close combat never changes gun accuracy or ammo.
     T.Begin(6);
-    assert(T.Kit==7 && T.Armor==50 && T.Meds==1);
+    assert(T.Kit==15 && T.Armor==50 && T.Meds==1 && T.Grenades==1);
     Walk(T,4,0,1);Walk(T,2.25f,1,0);
     assert(T.Fire());T.Hit(0);
     assert(!T.Knife());
@@ -305,8 +306,119 @@ static void TestKit()
     assert(!T.Shots && T.Rounds==T.Capacity() && !T.Accuracy());
 }
 
+static void TestGrenade()
+{
+    FHFTraining T;
+    auto Wait=[&](float D) { T.Move(D,0,0,0,false); };
+    auto FullThrow=[&](float Pitch)
+    {
+        assert(T.ThrowGrenade(0,Pitch));
+        Wait(.5f);Wait(.5f);Wait(.5f);Wait(.47f);
+        assert(!T.Fuse && T.Blast>1.14f);
+    };
+    static_assert(FHFTraining::FullKit==15 && FHFTraining::Grenade==8);
+    assert(T.SetKit(15));
+    for (int Stage : {0,1,2,3,4,6,7})
+    {
+        T.Begin(Stage);
+        assert(!T.ThrowGrenade(0,0) && T.Grenades==1);
+    }
+    T.Begin(5);
+    assert(T.SetKit(7) && !T.Grenades && !T.ThrowGrenade(0,0));
+    T.Begin(5);assert(T.SetKit(15));
+    assert(T.Fire() && !T.ThrowGrenade(0,0));
+    Wait(.2f);T.Reload();assert(!T.ThrowGrenade(0,0));
+    T.Begin(5);assert(T.Knife() && !T.ThrowGrenade(0,0));
+    T.Begin(5);T.Health=41;
+    assert(T.StartHeal() && !T.ThrowGrenade(0,0));
+
+    T.Begin(5);
+    assert(T.ThrowGrenade(0,0) && !T.Grenades && T.Toss==.70f && !T.Fuse);
+    T.ToggleSuppressor();T.Equip(1,1,true);
+    assert(!T.AttachmentLeft && !T.Weapon && !T.Knife() && !T.Fire());
+    Wait(.31f);assert(!T.Fuse && !T.Bounce);
+    Wait(.01f);assert(T.Fuse>1.649f && T.GrenadeZ>1.5f);
+    Wait(.37f);assert(T.GrenadeZ>2 && T.GrenadeY>3 && !T.Fire());
+    Wait(.01f);assert(!T.Toss && !T.ThrowGrenade(0,0));
+    Wait(.60f);assert(!T.Bounce);
+    Wait(.05f);assert(T.Bounce && T.GrenadeY>9 && T.GrenadeZ<.2f);
+    Wait(.02f);assert(!T.Bounce);
+    Wait(.59f);assert(T.Fuse>0 && !T.Hits);
+    Wait(.01f);assert(!T.Fuse && T.Blast>1.14f && T.GrenadeY>11 && T.GrenadeY<12.2f);
+    assert(T.Hits==1 && !T.Target(0).Alive && T.Target(1).Alive);
+    assert(!T.Shots && !T.Accuracy() && T.Rounds==T.Capacity());
+    const float End=T.GrenadeY;
+    Wait(.6f);Wait(.6f);
+    assert(!T.Blast && T.GrenadeY==End && T.Hits==1 && !T.ThrowGrenade(0,0));
+
+    // A side wall, then the front of a low box, reflect the throw.
+    T.Begin(5);assert(T.ThrowGrenade(1.57079633f,0));
+    Wait(.62f);Wait(.62f);Wait(.04f);
+    assert(T.Bounce && T.GrenadeX>8.7f && T.GrenadeX<9.f);
+    Wait(.03f);assert(!T.Bounce && T.GrenadeX<8.8f);
+    T.Begin(5);T.X=4.2f;T.Y=3.8f;
+    assert(T.ThrowGrenade(0,-.65f));
+    Wait(.50f);assert(T.Bounce && T.GrenadeY<5.5f);
+    Wait(.06f);assert(!T.Bounce && T.GrenadeY<5.2f);
+
+    // Trigger just over a metre behind the barrier. Moving around the
+    // barrier with the same range exposes the player to the same blast.
+    for (float Left : {4.2f,1.5f})
+    {
+        T.Begin(5);T.X=Left;T.Y=4.8f;
+        assert(T.ThrowGrenade(0,0));
+        Wait(.4f);T.GrenadeY=7.1f;T.GrenadeZ=.2f;T.Fuse=.001f;Wait(.01f);
+        assert(T.Blast>0 && ((T.Armor==50)==(Left>3)));
+    }
+    // Robot 1 stands on the far side of the high middle barricade.
+    // Detonate on either side of its corner while still within 4 m.
+    for (float A : {4.9f,4.f})
+    {
+        T.Begin(5);
+        for (int I=0;I<9;++I) Wait(.5f);
+        assert(T.ThrowGrenade(0,0));
+        Wait(.5f);T.GrenadeX=A;T.GrenadeY=15.3f;T.GrenadeZ=.2f;T.Fuse=.001f;Wait(.01f);
+        assert(T.Blast>0 && T.Target(1).Alive==(A>4.5f));
+    }
+    T.Begin(5);FullThrow(-1.5f);
+    assert(T.Armor>0 && T.Armor<50 && T.Health==100);
+    const int Loss=50-T.Armor;
+    T.Begin(5);assert(T.SetKit(8));FullThrow(-1.5f);
+    assert(T.Health==100-Loss);
+    T.Begin(5);T.Health=4;FullThrow(-1.5f);
+    assert(!T.Health && T.Status==2 && !T.Toss);
+    T.Begin(5);assert(T.ThrowGrenade(0,0));Wait(.4f);
+    T.EnemyCount=1;T.EnemyShots[0]={0,0,150,0,11,1.4f,0,0,1.35f,true,false};
+    Resolve(T,true);
+    assert(T.Status==2 && !T.Fuse && !T.Toss && !T.Blast);
+    for (float Time : {.2f,.5f})
+    {
+        T.Begin(5);assert(T.ThrowGrenade(0,0));Wait(Time);Walk(T,.4f,0,-1);
+        assert(T.Stage==6 && !T.Fuse && !T.Toss && !T.Blast && T.Grenades==1);
+    }
+
+    // Shots can end the current wave during flight. A blast at the same
+    // coordinates cannot touch the replacements or inflate gun accuracy.
+    T.Begin(5);assert(T.ThrowGrenade(0,0));Wait(.5f);Wait(.2f);
+    auto Shoot=[&](int I){assert(T.Fire());T.Hit(I);Wait(.15f);};
+    Shoot(0);Shoot(1);
+    assert(T.Wave==2 && T.Fuse>0);
+    Wait(.5f);Wait(.5f);
+    assert(T.Blast>0 && T.Hits==2 && T.Target(0).Alive && T.Accuracy()==100);
+    // Throw at the armored first robot in wave three. The last kill
+    // defers the results panel until both clients can show the blast.
+    T.Begin(5);Shoot(0);Shoot(1);Shoot(0);Shoot(1);Shoot(2);
+    Shoot(1);Shoot(1);Shoot(2);Shoot(2);
+    assert(T.Wave==3 && T.Hits==7 && T.Target(0).Alive);
+    FullThrow(0);
+    assert(T.Hits==8 && !T.Status && !T.Fire() && !T.EnemyCount);
+    Wait(.6f);assert(!T.Status && T.Blast>0);
+    Wait(.27f);assert(T.Status==1 && T.Medal()>0 && T.Shots==9 && T.Accuracy()==100);
+}
+
 int main()
 {
+    TestGrenade();
     TestKit();
     TestCampus();
     TestCombat();
@@ -366,5 +478,5 @@ int main()
     assert(T.Rounds==6 && T.Zoom()>5 && T.Fire());
     T.Hit(2);assert(T.Hits==1 && T.Target(2).Alive && !T.Status);
     T.Begin(4);assert(T.Drop(100)>T.Drop(40) && T.Drift(100)>0);
-    std::puts("OK: vest, knife, first aid, campus routes, six stages, doors, obstacles, three enemy weapons, cover, reloads and trajectory.");
+    std::puts("OK: grenade, vest, knife, first aid, campus routes, six stages, doors, obstacles, three enemy weapons, cover, reloads and trajectory.");
 }

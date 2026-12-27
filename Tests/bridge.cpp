@@ -32,6 +32,7 @@ extern "C"
     int knife() { return Run.Knife(); }
     int stab(int I,float Meters) { return Run.Stab(I,Meters); }
     int heal() { return Run.StartHeal(); }
+    int toss(float Yaw,float Pitch) { return Run.ThrowGrenade(Yaw,Pitch); }
     void resume() { Run.Continue(); }
     void resolveEnemy(int I,int Clear) { Run.ResolveEnemy(I,Clear!=0); }
     float originX(int Stage) { return Run.OriginX(Stage); }
@@ -54,7 +55,7 @@ extern "C"
     // Packed copy avoids relying on the platform's bool and struct layout.
     const float* snapshot()
     {
-        constexpr int Header=38, Marks=6*10;
+        constexpr int Header=46, Marks=6*10;
         static float Values[Header+Marks+1+FHFTraining::MaxEnemyShots*10];
         int P=0;
         #define ADD(Field) Values[P++]=static_cast<float>(Run.Field)
@@ -63,6 +64,7 @@ extern "C"
         ADD(ReloadLeft);ADD(HitLeft);ADD(Recoil);ADD(DamageLeft);ADD(Wind);ADD(Door[0]);ADD(Door[1]);
         ADD(Slide);ADD(Accuracy());ADD(Score());ADD(Medal());ADD(Capacity());ADD(Zoom());ADD(Count());ADD(Exploring);
         ADD(Kit);ADD(Armor);ADD(Meds);ADD(Slash);ADD(Heal);ADD(Strike);
+        ADD(Grenades);ADD(Toss);ADD(Fuse);ADD(GrenadeX);ADD(GrenadeY);ADD(GrenadeZ);ADD(Blast);ADD(Bounce);
         #undef ADD
         for(int I=0;I<Run.Count();++I)
         {

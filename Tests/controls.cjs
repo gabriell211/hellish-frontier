@@ -135,7 +135,7 @@ async function walk(b){
     await p.waitForSelector('#rack:visible');
     await p.click('#rackKit button:nth-child(2)');
     await p.click('#ready');
-    await p.waitForFunction(()=>drawn.kit===5);
+    await p.waitForFunction(()=>drawn.kit===13);
     await p.keyboard.press('KeyQ');
     assert.equal(await p.evaluate(()=>drawn.slash),0);
     await p.reload();
@@ -143,7 +143,7 @@ async function walk(b){
     assert.equal(await p.getAttribute('#kit button:nth-child(2)','aria-pressed'),'false');
     await p.click('#kit button:nth-child(2)');
     await p.click('#start');
-    await p.waitForFunction(()=>drawn.kit===7&&clips.some(c=>c.name==='Brief6'));
+    await p.waitForFunction(()=>drawn.kit===15&&clips.some(c=>c.name==='Brief6'));
     await p.keyboard.press('KeyQ');
     await p.waitForFunction(()=>drawn.slash>0);
     await p.waitForFunction(()=>drawn.slash===0);
@@ -163,7 +163,7 @@ async function walk(b){
     await go('KeyW',()=>drawn.stage===5&&drawn.y>.6);
     await p.waitForFunction(()=>drawn.armor<50&&clips.some(c=>c.name==='Shot07'));
     assert.equal(await p.evaluate(()=>drawn.health),100);
-    assert.equal(await p.evaluate(()=>drawn.kit),7);
+    assert.equal(await p.evaluate(()=>drawn.kit),15);
     assert.ok(await p.evaluate(()=>clips.some(c=>c.name==='ArmorHit')));
     await p.waitForFunction(()=>drawn.health<100);
     await p.keyboard.press('KeyX');
@@ -183,6 +183,39 @@ async function walk(b){
     assert.equal((await read(p)).gun,2);
     console.log('OK workbench, combat sounds, recovery, walking between gates and map');
   }finally{await p.close()}
+}
+async function grenade(b){
+  for(const mobile of [false,true]){
+    const p=await create(b,mobile);
+    const press=async()=>mobile?p.tap('#toss'):p.keyboard.press('KeyT');
+    try{
+      await press();
+      await p.waitForSelector('#utility:visible');
+      assert.equal(await p.evaluate(()=>drawn.grenades),1);
+      await p.keyboard.press('KeyK');
+      await p.waitForFunction(()=>drawn.kit===7);
+      assert.ok(!await p.isVisible('#toss'));
+      await p.keyboard.press('KeyK');
+      await p.keyboard.press('Digit6');
+      await p.waitForFunction(()=>drawn.stage===5&&drawn.grenades===1);
+      await press();
+      await p.waitForFunction(()=>drawn.toss>0);
+      assert.equal(await p.innerText('#nadeCount'),'0');
+      await p.waitForFunction(()=>drawn.fuse>0);
+      await p.waitForFunction(()=>drawn.blast>0);
+      await press();
+      const end=await p.evaluate(()=>({
+        sounds:clips.map(c=>c.name).filter(n=>n.startsWith('Grenade')),
+        hits:drawn.hits,shots:drawn.shots,grenades:drawn.grenades
+      }));
+      assert.ok(end.sounds.includes('GrenadeBounce'));
+      assert.deepEqual(end.sounds.filter(n=>n!=='GrenadeBounce'),['GrenadeThrow','GrenadeBlast']);
+      assert.deepEqual([end.hits,end.shots,end.grenades],[1,0,0]);
+      await p.keyboard.press('KeyF');
+      await p.waitForFunction(()=>drawn.grenades===1&&!drawn.blast&&!drawn.fuse);
+      console.log('OK grenade selection, throw, audio, reset',mobile?'touch':'keyboard');
+    }finally{await p.close()}
+  }
 }
 async function touch(b){
  const p=await create(b,true);
@@ -253,7 +286,7 @@ async function touch(b){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--disable-dev-shm-usage']});
  try{
-   for(const suite of [walk,desktop,touch])try{await suite(browser)}catch(e){console.error(suite.name,e);process.exitCode=1}
+   for(const suite of [grenade,walk,desktop,touch])try{await suite(browser)}catch(e){console.error(suite.name,e);process.exitCode=1}
    console.log('HTTP and JS errors',errors,'observations',JSON.stringify(warnings));
    assert.deepEqual(errors,[]);assert.deepEqual(warnings,[]);
  }finally{await browser.close()}

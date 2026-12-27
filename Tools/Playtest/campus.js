@@ -15,9 +15,10 @@ const mapY=(i,y)=>{
 
 export function makeCampus(go,choose,toggle,portraits){
   const gear=[
-    ['Vest','Colete','50 de proteção','Absorve até 50 pontos de dano antes de perder vida.'],
+    ['Vest','Colete','50 pts','Absorve até 50 pontos de dano antes de perder vida.'],
     ['Knife','Faca','Q  ·  2,1 m','Ataque de perto, sem gastar munição.'],
-    ['Medkit','Kit médico','X  ·  +40 de vida','Recupere até 40 pontos de vida uma vez por tentativa na arena.']
+    ['Medkit','Kit médico','X  ·  +40 HP','Recupere até 40 pontos de vida uma vez por tentativa na arena.'],
+    ['Grenade','Granada','T  ·  4 m','Uma por tentativa na arena. Arremesse com T. A explosão também pode atingir você.']
   ];
   const toggles=gear.map(([id,name,info,detail],index)=>['kit','rackKit'].map(group=>{
     const b=document.createElement('button');
@@ -54,7 +55,7 @@ export function makeCampus(go,choose,toggle,portraits){
   });
   function update(p,yaw){
     let count=0;
-    const locked=!!(p.attach||p.reload||p.slash||p.heal);
+    const locked=!!(p.attach||p.reload||p.slash||p.heal||p.toss);
     for(const [i,pair] of toggles.entries()){
       const equipped=!!(p.kit&(1<<i));
       if(equipped)count++;
@@ -63,7 +64,7 @@ export function makeCampus(go,choose,toggle,portraits){
         b.setAttribute('aria-pressed',String(equipped));
       }
     }
-    $('kitCount').textContent=count+' / 3';
+    $('kitCount').textContent=count+' / '+gear.length;
     $('weaponName').textContent=guns[p.gun].split('•')[1].trim();
     for(const [i,set] of cards.entries())for(const button of set){
       button.disabled=locked;

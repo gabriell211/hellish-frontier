@@ -5,7 +5,7 @@ python Art/armory.py --shade
 
 Pass -- --reload-parts to Blender and --reload-parts to the shading step
 to rebuild only first-person articulated pieces in an existing asset pack.
-Use --gear the same way to rebuild only the four equipment meshes.
+Use --gear the same way to rebuild only the equipment meshes.
 
 Materials, coordinate system and eight-float corner layout match Art/bake.py.
 Ambient occlusion is packed as uncompressed RGB8, like Art/occlusion.py.
@@ -24,7 +24,7 @@ field = here.parent / 'Field'
 out = field / 'Armory'
 palette = json.loads((field / 'scene.json').read_text())['materials']
 gear_only = '--gear' in sys.argv
-kit_names = {'Vest', 'Medkit', 'Knife', 'KnifeHand'}
+kit_names = {'Vest', 'Medkit', 'Knife', 'KnifeHand', 'Grenade', 'GrenadeHand', 'ThrowHand'}
 reload_only = '--reload-parts' in sys.argv
 single = 'Workshop' if '--workshop' in sys.argv else 'Bot' if '--bot' in sys.argv else None
 

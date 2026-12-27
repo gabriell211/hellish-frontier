@@ -19,7 +19,7 @@ export function kitStudio(renderer,environment,model){
   const alpha=renderer.getClearAlpha();
   renderer.setClearAlpha(0);
   camera.up.set(0,0,1);
-  for(const name of ['Vest','Knife','Medkit']){
+  for(const name of ['Vest','Knife','Medkit','Grenade']){
     const mesh=model(name);
     mesh.castShadow=mesh.receiveShadow=false;
     scene.add(mesh);
@@ -49,8 +49,8 @@ export function kitStudio(renderer,environment,model){
 }
 
 export function makeTools(camera,model){
-  const hand=new T.Group(),pouch=new T.Group();
-  camera.add(hand,pouch);
+  const hand=new T.Group(),pouch=new T.Group(),arm=new T.Group();
+  camera.add(hand,pouch,arm);
   function prop(name,parent){
     const part=model(name);
     part.rotation.x=-Math.PI/2;
@@ -59,13 +59,29 @@ export function makeTools(camera,model){
     return part;
   }
   prop('KnifeHand',hand);
+  const held=prop('GrenadeHand',arm),open=prop('ThrowHand',arm);
   const medicine=prop('Medkit',pouch),glove=prop('Grip',pouch);
   medicine.position.set(-.071,.069,-.04);
   glove.position.set(0,.212,.302);
-  hand.visible=pouch.visible=false;
+  hand.visible=pouch.visible=arm.visible=false;
   return function animate(p,aspect){
     hand.visible=p.slash>0;
     pouch.visible=p.heal>0;
+    arm.visible=p.toss>0;
+    if(arm.visible){
+      // Both poses share the same wrist pivot. Switch on the simulation's
+      // release tick, including when the player pauses during the wind-up.
+      const t=.70-p.toss,raise=ease(t,0,.14),reach=ease(t,.18,.39),drop=ease(t,.40,.67);
+      const flick=Math.sin(Math.PI*reach);
+      held.visible=p.fuse<=0;
+      open.visible=!held.visible;
+      arm.rotation.set(-.45*(1-raise)+.1*flick-.54*drop,.10-.24*(1-reach)+.14*flick,
+        -.27+.54*reach-.20*drop,'YXZ');
+      arm.position.set(-.023-.075*reach+.12*drop,.031-.43*(1-raise)+.033*flick-.32*drop,
+        .038*(1-reach)-.142*reach+.10*drop);
+      // Keep the hand in the viewport on narrow portrait displays.
+      arm.scale.set(Math.min(1,aspect*1.48),Math.min(1,2.08/aspect),1);
+    }
     if(hand.visible){
       const t=.55-p.slash;
       const raise=ease(t,0,.135),sweep=ease(t,.114,.326),lower=ease(t,.322,.55);

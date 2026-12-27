@@ -10,7 +10,9 @@ class UAudioComponent;
 class UCameraComponent;
 class UHFCareer;
 class UInputComponent;
+class UInstancedStaticMeshComponent;
 class UPointLightComponent;
+class USoundAttenuation;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -56,6 +58,18 @@ private:
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> MedicalGrip;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> GrenadeHand;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> ThrowHand;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Projectile;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UPointLightComponent> BurstLight;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> BurstLayers;
+    UPROPERTY(Transient)
+    TObjectPtr<USoundAttenuation> GrenadeAudio;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> GearBackdrop;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TArray<TObjectPtr<UStaticMeshComponent>> Gear;
@@ -88,7 +102,14 @@ private:
     bool bHelp = false;
     bool bMap = false;
     bool bGear = false;
-    bool Busy() const { return Session.Heal>0.f || Session.Slash>0.f; }
+    bool Busy() const { return Session.Heal>0.f || Session.Slash>0.f || Session.Toss>0.f; }
+    float BurstAge = -1.f;
+    TArray<FTransform> BurstTransforms;
+    void SetupGrenade();
+    void StartThrow();
+    void ResetGrenade();
+    void UpdateGrenade(float DeltaSeconds, bool bDetonated);
+    void DrawBurst(const FVector& Center);
     void StartKnife();
     void StartHeal();
     void StrikeKnife();
@@ -96,6 +117,7 @@ private:
     void ToggleVest() { Pick(3); }
     void ToggleKnife() { Pick(4); }
     void ToggleMedkit() { Pick(5); }
+    void ToggleGrenade() { Pick(6); }
     void PresentGear();
     void AnimateGear(FVector& Offset);
 

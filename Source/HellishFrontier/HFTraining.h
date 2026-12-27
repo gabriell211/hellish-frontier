@@ -28,11 +28,15 @@ class FHFTraining
 public:
     static constexpr float ReloadDuration=1.45f;
     static constexpr float AttachmentDuration=1.15f;
-    static constexpr int Vest=1, Blade=2, Aid=4, FullKit=Vest|Blade|Aid;
+    static constexpr int Vest=1, Blade=2, Aid=4, Grenade=8, FullKit=Vest|Blade|Aid|Grenade;
     static constexpr int VestCapacity=50, Treatment=40;
     static constexpr float KnifeDuration=.55f, KnifeContact=.20f, KnifeReach=2.10f;
     static constexpr float HealDuration=1.20f;
-    int Kit=0, Armor=0, Meds=0;
+    static constexpr float TossDuration=.70f, ReleaseTime=.32f, FuseDuration=1.65f;
+    static constexpr float BlastDuration=1.15f, BlastRadius=4.f;
+    int Kit=0, Armor=0, Meds=0, Grenades=0;
+    float Toss=0, Fuse=0, GrenadeX=0, GrenadeY=0, GrenadeZ=0, Blast=0;
+    bool Bounce=false;
     float Slash=0, Heal=0;
     bool Strike=false;
     int Stage=0, Weapon=0, Optic=0, Hits=0, Goal=6, Shots=0, Rounds=12;
@@ -88,22 +92,26 @@ public:
         Heal=HealDuration;
         return true;
     }
+    bool ThrowGrenade(float Yaw,float Pitch)
+    {
+        if (Stage!=Arena || !(Kit&Grenade) || Grenades<=0 || Status || Exploring ||
+            Hits>=Goal || Busy() || Cooldown>0 || !(Abs(Yaw)<=1e6f && Abs(Pitch)<=1.58f)) return false;
+        Pending=Strike=LoadoutWindow=false;
+        --Grenades;
+        Toss=TossDuration;
+        TossYaw=Yaw;
+        TossPitch=Pitch;
+        TossWave=Wave;
+        return true;
+    }
     void ResolveEnemy(int Index,bool Unobstructed)
     {
-        if (Stage!=Arena || Status || Index<0 || Index>=EnemyCount) return;
+        if (Stage!=Arena || Status || VictoryPending || Index<0 || Index>=EnemyCount) return;
         auto& Shot=EnemyShots[Index];
         if (Shot.Resolved) return;
         Shot.Resolved=true;
         if (!Shot.OnTarget || !Unobstructed || BehindCover(Shot)) return;
-        const int Absorbed=Shot.Loss<Armor ? Shot.Loss : Armor;
-        Armor-=Absorbed;
-        const int Wound=Shot.Loss-Absorbed;
-        Health=Health>Wound ? Health-Wound : 0;
-        DamageLeft=.36f;
-        if (!Health)
-        {
-            Status=2;Slash=Heal=0;Strike=Pending=false;
-        }
+        DamagePlayer(Shot.Loss);
     }
     void Continue()
     {
@@ -182,7 +190,7 @@ public:
     }
     void Equip(int Gun, int Sight, bool Quiet)
     {
-        if (AttachmentLeft || Slash || Heal) return;
+        if (AttachmentLeft || Slash || Heal || Toss || VictoryPending) return;
         if (Gun!=Weapon)
         {
             Weapon=Gun>=0 && Gun<3 ? Gun : 0;
@@ -283,21 +291,21 @@ public:
     }
     void Jump()
     {
-        if (Status || Slide || Climb || Z>.001f || Velocity>0) return;
+        if (Status || VictoryPending || Slide || Climb || Z>.001f || Velocity>0) return;
         if (Stage==3 && Prompt==4) { Use();return; }
         Velocity=4.58f;
         if (!Exploring) Running=true;
     }
     void Duck()
     {
-        if (Status || Z>.001f || Climb || Slide) return;
+        if (Status || VictoryPending || Z>.001f || Climb || Slide) return;
         Slide=.91f;
         if (!Exploring) Running=true;
     }
     void Move(float Dt,float Lateral,float Forward,float Yaw,bool Sprint)
     {
         EnemyCount=0;
-        Strike=false;
+        Strike=Bounce=false;
         if (Dt<=0) return;
         LoadoutWindow=false;
         const float Length=Root(Lateral*Lateral+Forward*Forward);
@@ -317,12 +325,28 @@ public:
 
 private:
     bool LoadoutWindow=true;
-    bool Busy() const { return ReloadLeft || AttachmentLeft || Slash || Heal; }
+    bool Busy() const { return ReloadLeft || AttachmentLeft || Slash || Heal || Toss || VictoryPending; }
     void RestoreKit(int Mask)
     {
         Kit=Mask;
         Armor=Kit&Vest ? VestCapacity : 0;
         Meds=Kit&Aid ? 1 : 0;
+        Grenades=Kit&Grenade ? 1 : 0;
+    }
+    void DamagePlayer(int Loss)
+    {
+        if (Loss<=0) return;
+        const int Absorbed=Loss<Armor ? Loss : Armor;
+        Armor-=Absorbed;
+        const int Wound=Loss-Absorbed;
+        Health=Health>Wound ? Health-Wound : 0;
+        DamageLeft=.36f;
+        if (!Health)
+        {
+            Status=2;
+            Slash=Heal=Toss=Fuse=0;
+            Strike=Pending=Bounce=false;
+        }
     }
     // Preserve ballistic accuracy. A knife contact can score a training
     // target but counts as neither a fired round nor a ballistic hit.
@@ -343,7 +367,7 @@ private:
         }
         Down|=1<<I;
         ++Hits;
-        if (Hits>=Goal) { Status=1; return; }
+        if (Hits>=Goal) { Status=1; Toss=Fuse=0; return; }
         if (Stage==5 && Down==(1<<Count())-1)
         {
             ++Wave;
@@ -426,6 +450,136 @@ private:
                 && Crosses(S.Z,S.AimZ,0,Piece.Height,In,Out)) return true;
         }
         return false;
+    }
+    bool VictoryPending=false;
+    int TossWave=0;
+    float TossYaw=0, TossPitch=0, TravelX=0, TravelY=0, TravelZ=0;
+    static constexpr float GrenadeRadius=.052f;
+
+    void ReleaseGrenade()
+    {
+        const float S=Sin(TossYaw), C=Sin(TossYaw+1.57079633f);
+        GrenadeX=X+.13f*S+.10f*C;
+        GrenadeY=Clamp(Y+.13f*C-.10f*S,GrenadeRadius,32-GrenadeRadius);
+        GrenadeZ=Z+Eye-.10f;
+        const float Elevation=Clamp(TossPitch+.35f,-1.56f,1.56f);
+        const float Horizontal=10*Sin(Elevation+1.57079633f);
+        TravelX=Horizontal*S;
+        TravelY=Horizontal*C;
+        TravelZ=10*Sin(Elevation);
+        Fuse=FuseDuration;
+    }
+
+    // Advance one horizontal axis at a time so glancing impacts retain
+    // their tangential velocity. The same six boxes also block blast rays.
+    void AdvanceAxis(float D,bool Lateral)
+    {
+        float& A=Lateral ? GrenadeX : GrenadeY;
+        float& Speed=Lateral ? TravelX : TravelY;
+        const float B=Lateral ? GrenadeY : GrenadeX;
+        float Next=A+D*Speed;
+        const float Edge=Clamp(Next,Lateral ? -9+GrenadeRadius : GrenadeRadius,
+            (Lateral ? 9 : 32)-GrenadeRadius);
+        bool Block=Edge!=Next;
+        Next=Edge;
+        for (const FCover& Piece : Cover)
+        {
+            if (GrenadeZ>=Piece.Height+GrenadeRadius) continue;
+            const auto& F=Piece.Footprint;
+            const float Center=Lateral ? F.X : F.Y;
+            const float Extent=(Lateral ? F.W : F.D)*.5f+GrenadeRadius;
+            const float Other=Lateral ? F.Y : F.X;
+            const float Half=(Lateral ? F.D : F.W)*.5f+GrenadeRadius;
+            if (B<=Other-Half || B>=Other+Half) continue;
+            if (Next>Center-Extent && Next<Center+Extent)
+            {
+                Next=Speed>0 ? Center-Extent : Center+Extent;
+                Block=true;
+            }
+        }
+        A=Next;
+        if (!Block) return;
+        if (Abs(Speed)>1.1f) Bounce=true;
+        Speed*=-.4f;
+    }
+    void Flight(float D)
+    {
+        AdvanceAxis(D,true);
+        AdvanceAxis(D,false);
+        float Floor=GrenadeRadius;
+        for (const FCover& Piece : Cover)
+        {
+            const auto& F=Piece.Footprint;
+            if (Abs(GrenadeX-F.X)<F.W*.5f+GrenadeRadius &&
+                Abs(GrenadeY-F.Y)<F.D*.5f+GrenadeRadius && GrenadeZ>=Piece.Height+GrenadeRadius)
+                Floor=Piece.Height+GrenadeRadius;
+        }
+        GrenadeZ+=D*(TravelZ-4.905f*D);
+        TravelZ-=9.81f*D;
+        if (GrenadeZ>=Floor) return;
+        GrenadeZ=Floor;
+        const bool Impact=TravelZ< -1.1f;
+        if (Impact) Bounce=true;
+        TravelZ=Impact ? -TravelZ*.34f : 0;
+        const float Friction=Impact ? .47f : 1-4*D;
+        TravelX*=Friction;
+        TravelY*=Friction;
+    }
+
+    float Exposure(float A,float B,float H) const
+    {
+        const float DX=A-GrenadeX, DY=B-GrenadeY, DZ=H-GrenadeZ;
+        const float Distance=Root(DX*DX+DY*DY+DZ*DZ);
+        if (Distance>=BlastRadius ||
+            BehindCover({0,0,0,GrenadeX,GrenadeY,GrenadeZ,A,B,H,true,false})) return 0;
+        return 1-Distance/BlastRadius;
+    }
+    void Detonate()
+    {
+        Fuse=0;
+        Blast=BlastDuration;
+        DamagePlayer(int(85*Exposure(X,Y,Z+.55f*Eye)+.5f));
+        // A gun or knife can finish the wave during flight. Never apply
+        // delayed damage to its replacements, even within this loop.
+        for (int I=0;I<Count() && Wave==TossWave && !Status;++I)
+        {
+            const FHFMark T=Target(I);
+            if (T.Alive && Exposure(T.X,T.Y,T.Z+.90f)>0) ApplyHit(I,2);
+        }
+        if (Status==1)
+        {
+            // Let the explosion play before either client opens results.
+            Status=0;
+            VictoryPending=true;
+            EnemyCount=0;
+        }
+    }
+    void AdvanceGrenade(float D)
+    {
+        Blast=Clamp(Blast-D,0,BlastDuration);
+        if (Toss>0)
+        {
+            constexpr float Release=TossDuration-ReleaseTime;
+            const float Before=Toss;
+            Toss-=D;
+            if (Before>Release && Toss<=Release+.00001f)
+            {
+                ReleaseGrenade();
+                D=Clamp(Release-Toss,0,D);
+                if (Toss>Release) Toss=Release;
+            }
+            if (Toss<=.00001f) Toss=0;
+        }
+        if (Fuse<=0) return;
+        float FlightTime=D<Fuse ? D : Fuse;
+        while (FlightTime>0)
+        {
+            const float Substep=FlightTime<.004f ? FlightTime : .004f;
+            Flight(Substep);
+            FlightTime-=Substep;
+        }
+        Fuse-=D;
+        if (Fuse<=.00001f) Detonate();
     }
     static int Magazine(int I) { return I==0 ? 12 : I==1 ? 24 : 6; }
 
@@ -602,6 +756,12 @@ private:
     void Step(float D,float DX,float DY,bool Sprint)
     {
         Pending=false;
+        if (VictoryPending)
+        {
+            Blast-=D;
+            if (Blast<=.30f) { VictoryPending=false; Status=1; Blast=0; }
+            return;
+        }
         if (Running && (Hits<Goal || Stage==Arsenal)) Seconds+=D;
         Motion+=D;
         if (Stage==4) Wind=3.2f+1.1f*Sin(Motion*.32f);
@@ -740,6 +900,10 @@ private:
         }
         Eye=Slide ? .79f : Clamp(Eye+5*D,.79f,1.64f);
         if (!Blocked(X,NY)) Y=NY;
-        if (Stage==Arena && Running && Hits<Goal) Combat(D);
+        if (Stage==Arena)
+        {
+            AdvanceGrenade(D);
+            if (!Status && Running && Hits<Goal) Combat(D);
+        }
     }
 };

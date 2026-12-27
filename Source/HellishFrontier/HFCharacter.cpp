@@ -11,6 +11,7 @@
 #include "CollisionQueryParams.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/HitResult.h"
@@ -21,6 +22,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Sound/SoundAttenuation.h"
 
 namespace
 {
@@ -42,6 +45,9 @@ namespace
     const FVector MagCenters[] = {FVector(30.2,0,-21.2),FVector(27.63,0,-23.85),FVector(28.3,0,-21.6)};
     constexpr float MagTilts[] = {.240f,-.055f,.160f};
     const FVector Handguard(42.5,0,-9.7);
+    enum EBlastLayer : int32 { HotGas, Smoke, Sparks, LayerCount };
+    constexpr int32 LayerSizes[]={9,19,40};
+    static_assert(UE_ARRAY_COUNT(LayerSizes)==LayerCount);
 
     void PivotPart(UStaticMeshComponent* Part, const FVector& Rest, const FVector& Position,
                    const FQuat& Rotation)
@@ -92,6 +98,18 @@ AHFCharacter::AHFCharacter()
     Gear.Add(ViewPart(TEXT("Vest"),Camera));
     Gear.Add(ViewPart(TEXT("Knife"),Camera));
     Gear.Add(ViewPart(TEXT("Medkit"),Camera));
+    Gear.Add(ViewPart(TEXT("Grenade"),Camera));
+    GrenadeHand=ViewPart(TEXT("GrenadeHand"),Camera);
+    ThrowHand=ViewPart(TEXT("ThrowHand"),Camera);
+    Projectile=ViewPart(TEXT("ThrownGrenade"),GetRootComponent());
+    Projectile->SetAbsolute(true,true,true);
+    BurstLight=CreateDefaultSubobject<UPointLightComponent>(TEXT("GrenadeFlash"));
+    BurstLight->SetupAttachment(GetRootComponent());
+    BurstLight->SetAbsolute(true,true,true);
+    BurstLight->SetAttenuationRadius(780.f);
+    BurstLight->SetLightColor(FLinearColor(1.f,.42f,.13f));
+    BurstLight->SetCastShadow(false);
+    BurstLight->SetVisibility(false);
 
     Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
     Flash->SetupAttachment(Carbine);
@@ -123,13 +141,17 @@ void AHFCharacter::BeginPlay()
     Gear[0]->SetStaticMesh(LoadGun(TEXT("Vest")));
     Gear[1]->SetStaticMesh(LoadGun(TEXT("Knife")));
     Gear[2]->SetStaticMesh(LoadGun(TEXT("Medkit")));
+    Gear[3]->SetStaticMesh(LoadGun(TEXT("Grenade")));
+    SetupGrenade();
     for (auto& Part:Gear) Part->SetVisibility(false);
     if (UGameplayStatics::DoesSaveGameExist(CareerSlot,0))
         Career = Cast<UHFCareer>(UGameplayStatics::LoadGameFromSlot(CareerSlot,0));
+    const bool bUpgradeKit=Career && Career->KitVersion<2;
     if (!Career) Career = NewObject<UHFCareer>(this);
     Career->Initialize();
     Session.Equip(Career->Gun,Career->Optic,Career->bSuppressor);
     Session.SetKit(Career->Kit);
+    if (bUpgradeKit) SaveProgress();
     BeginStage(FHFTraining::Arsenal);
 }
 
@@ -165,6 +187,8 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindKey(EKeys::Z,IE_Pressed,this,&AHFCharacter::ToggleVest);
     Input->BindKey(EKeys::N,IE_Pressed,this,&AHFCharacter::ToggleKnife);
     Input->BindKey(EKeys::J,IE_Pressed,this,&AHFCharacter::ToggleMedkit);
+    Input->BindKey(EKeys::K,IE_Pressed,this,&AHFCharacter::ToggleGrenade);
+    Input->BindKey(EKeys::T,IE_Pressed,this,&AHFCharacter::StartThrow);
     Input->BindKey(EKeys::Q,IE_Pressed,this,&AHFCharacter::StartKnife);
     Input->BindKey(EKeys::X,IE_Pressed,this,&AHFCharacter::StartHeal);
     Input->BindKey(EKeys::Eight,IE_Pressed,this,&AHFCharacter::Plaza);
@@ -203,6 +227,7 @@ void AHFCharacter::BeginStage(int32 Stage, bool bTour)
 {
     CloseMap();
     StopHandlingSound();
+    ResetGrenade();
     Session.Begin(Stage);
     Session.Exploring=bTour;
     bTrigger=bWantsAim=bWantsSprint=bImproved=bFinalized=bHelp=false;
@@ -372,12 +397,12 @@ void AHFCharacter::Pick(int32 Slot)
 {
     if (Session.Stage!=FHFTraining::Arsenal || bMap || Session.Status || Busy() ||
         Session.AttachmentLeft || Session.ReloadLeft) return;
-    if (Slot==6 && bGear) CloseMap();
+    if (Slot==7 && bGear) CloseMap();
     else if (Slot>=0 && Slot<3 && bGear) SelectWeapon(Slot);
-    else if (Slot>=3 && Slot<6 && Session.SetKit(Session.Kit^(1<<(Slot-3))))
+    else if (Slot>=3 && Slot<7 && Session.SetKit(Session.Kit^(1<<(Slot-3))))
     {
         SaveProgress();
-        const TCHAR* Items[]={TEXT("Colete"),TEXT("Faca"),TEXT("Kit médico")};
+        const TCHAR* Items[]={TEXT("Colete"),TEXT("Faca"),TEXT("Kit médico"),TEXT("Granada")};
         Feedback=FString::Printf(TEXT("%s   /   %s"),Items[Slot-3],
             (Session.Kit & (1<<(Slot-3))) ? TEXT("Em uso") : TEXT("Na bancada"));
         CaptionTime=1.f;
@@ -392,7 +417,7 @@ void AHFCharacter::PresentGear()
 
     Camera->SetFieldOfView(88.f);
     GearBackdrop->SetVisibility(true);
-    // Camera-space models fit the 300-unit columns in the arsenal HUD.
+    // Four equipment columns span the same width as three weapon slots.
     constexpr float Depth=29.f;
     const float ScaleUI=FMath::Min(W/1280.f,H/720.f);
     const float Unit=2.f*Depth*FMath::Tan(FMath::DegreesToRadians(44.f))*ScaleUI/W;
@@ -403,9 +428,9 @@ void AHFCharacter::PresentGear()
         const auto Bounds=Part->GetStaticMesh()->GetBounds();
         const double Radius=FMath::Max(Bounds.BoxExtent.Y,Bounds.BoxExtent.Z);
         if (Radius<=0.) continue;
-        const double Size=Unit*(I==1 ? 100. : 75.)/Radius;
+        const double Size=Unit*(I==1 ? 84. : 70.)/Radius;
         const FQuat Orientation=FRotator(0,-9,I==1 ? 16 : 0).Quaternion();
-        const FVector Center(Depth,(I-1)*300.f*Unit,-28.f*Unit);
+        const FVector Center(Depth,(I-1.5f)*225.f*Unit,-28.f*Unit);
         const FVector Base=Center-Orientation.RotateVector(Bounds.Origin)*Size;
         Part->SetRelativeTransform(FTransform(Orientation,Base,FVector(Size)));
         Part->SetVisibility(true);
@@ -447,6 +472,155 @@ void AHFCharacter::StartHeal()
     HandlingSound=HFAudio::Play(this,HFAudio::ECue::Medkit);
 }
 
+void AHFCharacter::SetupGrenade()
+{
+    GrenadeHand->SetStaticMesh(LoadGun(TEXT("GrenadeHand")));
+    ThrowHand->SetStaticMesh(LoadGun(TEXT("ThrowHand")));
+    Projectile->SetStaticMesh(Gear[3]->GetStaticMesh());
+    if (GetNetMode()==NM_DedicatedServer) return;
+    GrenadeAudio=NewObject<USoundAttenuation>(this);
+    GrenadeAudio->Attenuation.bSpatialize=true;
+    GrenadeAudio->Attenuation.bAttenuate=true;
+    GrenadeAudio->Attenuation.AttenuationShapeExtents=FVector(350,0,0);
+    GrenadeAudio->Attenuation.FalloffDistance=6000.f;
+
+    auto* Mist=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFMist.M_HFMist"));
+    auto* Chip=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_HFChip.M_HFChip"));
+    auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
+    const FLinearColor Colors[]={{1.f,.34f,.055f},{.49f,.42f,.36f},{1.f,.55f,.14f}};
+    constexpr float Glow[]={18500,280,26000};
+    // Fixed batches reuse the existing impact shaders and world-space meshes.
+    for (int32 I=0;I<LayerCount;++I)
+    {
+        auto* Layer=NewObject<UInstancedStaticMeshComponent>(this);
+        Layer->SetupAttachment(GetRootComponent());
+        Layer->SetAbsolute(true,true,true);
+        Layer->SetMobility(EComponentMobility::Movable);
+        Layer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Layer->SetGenerateOverlapEvents(false);
+        Layer->SetCanEverAffectNavigation(false);
+        Layer->SetCastShadow(false);
+        Layer->SetStaticMesh(I==Sparks ? GearBackdrop->GetStaticMesh() : Plane);
+        if (auto* Material=I==Sparks ? Chip : Mist)
+        {
+            auto* Paint=UMaterialInstanceDynamic::Create(Material,this);
+            Paint->SetVectorParameterValue(TEXT("ImpactTint"),Colors[I]);
+            Paint->SetScalarParameterValue(TEXT("ImpactGlow"),Glow[I]);
+            if (I!=Sparks) Paint->SetScalarParameterValue(TEXT("ImpactShape"),2.f);
+            Layer->SetMaterial(0,Paint);
+        }
+        Layer->SetVisibility(false);
+        Layer->RegisterComponent();
+        BurstTransforms.Init(FTransform::Identity,LayerSizes[I]);
+        Layer->AddInstances(BurstTransforms,false,false,false);
+        BurstLayers.Add(Layer);
+    }
+}
+
+void AHFCharacter::StartThrow()
+{
+    if (bHelp || Session.Status || Session.Exploring || Busy()) return;
+    const FRotator Aim=GetControlRotation().GetNormalized();
+    if (!Session.ThrowGrenade(FMath::DegreesToRadians(static_cast<float>(Aim.Yaw)),
+                              FMath::DegreesToRadians(static_cast<float>(Aim.Pitch))))
+    {
+        if (!(Session.Kit & FHFTraining::Grenade)) Feedback=TEXT("Equipe a granada no arsenal.");
+        else if (Session.Stage!=FHFTraining::Arena) Feedback=TEXT("Use a granada na arena.");
+        else if (!Session.Grenades) Feedback=TEXT("Você já lançou a granada nesta partida.");
+        else return;
+        CaptionTime=1.4f;
+        return;
+    }
+    bWantsAim=bTrigger=false;
+    FlashLeft=0.f;
+    StopHandlingSound();
+    HandlingSound=HFAudio::Play(this,HFAudio::ECue::GrenadeThrow);
+}
+
+void AHFCharacter::ResetGrenade()
+{
+    GrenadeHand->SetVisibility(false);
+    ThrowHand->SetVisibility(false);
+    Projectile->SetVisibility(false);
+    BurstLight->SetVisibility(false);
+    for (auto& Layer:BurstLayers) Layer->SetVisibility(false);
+    BurstAge=-1.f;
+}
+
+void AHFCharacter::UpdateGrenade(float DeltaSeconds,bool bDetonated)
+{
+    if (Session.Stage!=FHFTraining::Arena) return;
+    const FVector Center=HFCampus::Point(Session.Stage,Session.GrenadeX,Session.GrenadeY,Session.GrenadeZ);
+    Projectile->SetVisibility(Session.Fuse>0.f);
+    if (Session.Fuse>0.f)
+    {
+        const float T=FHFTraining::FuseDuration-Session.Fuse;
+        Projectile->SetWorldLocationAndRotation(Center,FRotator(630.f*T,87.f*T,290.f*T));
+        if (Session.Bounce)
+            HFAudio::Play(this,HFAudio::ECue::GrenadeBounce,.67f,FMath::FRandRange(.94f,1.06f),&Center,GrenadeAudio);
+    }
+    // End the particle lifetime even when the simulation has frozen on defeat.
+    if (bDetonated)
+    {
+        BurstAge=0.f;
+        HFAudio::Play(this,HFAudio::ECue::GrenadeBlast,.94f,1.f,&Center,GrenadeAudio);
+    }
+    else if (BurstAge<0.f) return;
+    else BurstAge+=DeltaSeconds;
+    if (BurstAge>=FHFTraining::BlastDuration) ResetGrenade();
+    else DrawBurst(Center);
+}
+
+void AHFCharacter::DrawBurst(const FVector& Center)
+{
+    const float T=BurstAge;
+    BurstLight->SetVisibility(T<.21f);
+    if (T<.21f)
+    {
+        BurstLight->SetWorldLocation(Center+FVector(0,0,42));
+        BurstLight->SetIntensity(84000.f*FMath::Square(1.f-T/.21f));
+    }
+    const FVector Eye=Camera->GetComponentLocation();
+    const float Duration[]={.24f,FHFTraining::BlastDuration,.58f};
+    for (int32 I=0;I<BurstLayers.Num();++I)
+    {
+        auto* Layer=BurstLayers[I].Get();
+        Layer->SetVisibility(T<Duration[I]);
+        if (T>=Duration[I]) continue;
+        BurstTransforms.SetNum(LayerSizes[I]);
+        const float Phase=T/Duration[I];
+        const float Fade=1.f-FMath::SmoothStep(.44f,1.f,Phase);
+        FRandomStream Scatter(691+I);
+        for (auto& Pose:BurstTransforms)
+        {
+            const float Angle=Scatter.FRandRange(0.f,UE_PI*2.f);
+            const FVector Radial(FMath::Cos(Angle),FMath::Sin(Angle),0);
+            if (I==Sparks)
+            {
+                const FVector SparkVelocity=Radial*Scatter.FRandRange(150.f,630.f)
+                    +FVector::UpVector*Scatter.FRandRange(85.f,540.f);
+                const FVector Position=Center+SparkVelocity*T-FVector(0,0,490.f*T*T);
+                const FVector Axis=(SparkVelocity-FVector(0,0,980.f*T)).GetSafeNormal();
+                const FQuat Facing=FQuat::FindBetweenNormals(FVector::UpVector,Axis);
+                Pose=FTransform(Facing,Position,FVector(.003,.003,.15)*(Position.Z>0 ? Fade : .0001f));
+            }
+            else
+            {
+                const float Expansion=1.f-FMath::Square(1.f-Phase);
+                const float Radius=Scatter.FRandRange(.18f,1.f)*(I==HotGas ? 72.f : 157.f);
+                const float Lift=Scatter.FRandRange(.25f,1.f)*(I==HotGas ? 101.f : 209.f);
+                const FVector Position=Center+Radial*(Radius*Expansion)+FVector(0,0,16.f+Lift*Phase);
+                const FVector Axis=(Eye-Position).GetSafeNormal();
+                const FQuat Facing=FQuat::FindBetweenNormals(FVector::UpVector,Axis);
+                const float Size=Scatter.FRandRange(.67f,1.25f)*Fade*
+                    (I==HotGas ? 1.1f+Expansion : .15f+2.1f*Expansion);
+                Pose=FTransform(Facing,Position,FVector(Size));
+            }
+        }
+        Layer->BatchUpdateInstancesTransforms(0,BurstTransforms,true,true,true);
+    }
+}
+
 void AHFCharacter::StrikeKnife()
 {
     auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>();
@@ -468,9 +642,28 @@ void AHFCharacter::AnimateGear(FVector& Offset)
 {
     const bool bCut=Session.Slash>0.f && !Session.Status;
     const bool bTreat=Session.Heal>0.f && !Session.Status;
+    const bool bThrow=Session.Toss>0.f && !Session.Status;
     Blade->SetVisibility(bCut);
     Gear[2]->SetVisibility(bTreat);
     MedicalGrip->SetVisibility(bTreat);
+    GrenadeHand->SetVisibility(bThrow && Session.Fuse<=0.f);
+    ThrowHand->SetVisibility(bThrow && Session.Fuse>0.f);
+    if (bThrow)
+    {
+        const float Time=FHFTraining::TossDuration-Session.Toss;
+        const float Draw=FMath::SmoothStep(0.f,.14f,Time);
+        const float Swing=FMath::SmoothStep(.19f,FHFTraining::ReleaseTime+.045f,Time);
+        const float Recover=FMath::SmoothStep(.40f,.60f,Time);
+        Offset.Z-=68.f*(Draw-FMath::SmoothStep(.47f,FHFTraining::TossDuration,Time));
+        // Both posed hands share the wrist pivot. Switch meshes at release,
+        // when the simulation takes ownership of the projectile.
+        const FVector Wrist(29.03,17.26,-11.768);
+        const FVector Position=Wrist+FVector(16*Swing-8*Recover,5-11*Swing+14*Recover,
+                                             -41*(1-Draw)+9*Swing-42*Recover);
+        const FQuat Pose=FRotator(8-22*Swing,19-32*Swing,21-39*Swing).Quaternion();
+        PivotPart(Session.Fuse>0.f ? ThrowHand.Get() : GrenadeHand.Get(),Wrist,Position,Pose);
+        return;
+    }
     if (!bCut && !bTreat) return;
     const float T=1.f-(bCut ? Session.Slash/FHFTraining::KnifeDuration :
                                 Session.Heal/FHFTraining::HealDuration);
@@ -732,7 +925,9 @@ void AHFCharacter::Tick(float DeltaSeconds)
     const float Yaw=FMath::DegreesToRadians(static_cast<float>(GetControlRotation().Yaw));
     const float Walk=bWantsAim ? .54f : 1.f;
     const bool bThreading=Session.AttachmentLeft>0.f;
-    const bool bTreating=Session.Heal>0.f;
+    const bool bUsingGear=Session.Heal>0.f || Session.Toss>0.f;
+    const bool bBlasting=Session.Blast>0.f;
+    const int32 PreviousArmor=Session.Armor;
     const int32 OldSector=Session.Stage;
     const bool bTour=Session.Exploring;
     const FVector Previous=HFCampus::Eye(Session);
@@ -740,7 +935,8 @@ void AHFCharacter::Tick(float DeltaSeconds)
     Session.Move(DeltaSeconds,StrafeAxis*Walk,ForwardAxis*Walk,Yaw,bWantsSprint && !bWantsAim);
     if (Session.Stage!=OldSector)
     {
-        if (bTreating) StopHandlingSound();
+        if (bUsingGear) StopHandlingSound();
+        ResetGrenade();
         // Walking between sectors must not reset damage, orientation,
         // ammunition, a magazine change or an attachment in progress.
         bImproved=bFinalized=false;
@@ -764,11 +960,9 @@ void AHFCharacter::Tick(float DeltaSeconds)
     UpdateFootsteps(Distance,OldZ>0.f && Session.Z<=0.f);
     if (Session.Strike) StrikeKnife();
     if (Session.EnemyCount)
-    {
-        const int32 PreviousArmor=Session.Armor;
         if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>()) Mode->ResolveEnemyShots(Session);
-        if (Session.Armor<PreviousArmor) HFAudio::Play(this,HFAudio::ECue::ArmorHit);
-    }
+    if (Session.Stage==OldSector && Session.Armor<PreviousArmor) HFAudio::Play(this,HFAudio::ECue::ArmorHit);
+    UpdateGrenade(DeltaSeconds,!bBlasting && Session.Blast>0.f);
     FinishStage();
     FlashLeft-=DeltaSeconds;
     CaptionTime-=DeltaSeconds;

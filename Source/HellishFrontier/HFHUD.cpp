@@ -82,9 +82,10 @@ void AHFHUD::DrawHUD()
                 FName(*FString::Printf(TEXT("Pick%d"),Id)),true);
         };
         static const TCHAR* Types[]={TEXT("CARABINA"),TEXT("SUBMETRALHADORA"),TEXT("PRECISÃO")};
-        static const TCHAR* GearNames[]={TEXT("[Z]   COLETE"),TEXT("[N]   FACA"),TEXT("[J]   KIT MÉDICO")};
+        static const TCHAR* GearNames[]={TEXT("[Z]   COLETE"),TEXT("[N]   FACA"),
+                                         TEXT("[J]   KIT MÉDICO"),TEXT("[K]   GRANADA")};
         static const TCHAR* Details[]={TEXT("Absorve 50 de dano"),TEXT("Q   Golpe até 2,1 m"),
-                                       TEXT("X   +40 de vida por rodada")};
+                                       TEXT("X   Cura 40 de vida"),TEXT("T   1 por partida")};
         Box(X-441,Y-280,882,3,Amber);
         Label(TEXT("ARSENAL     /     EQUIPAMENTO"),X-441,Y-256,23,Paper);
         Label(TEXT("G   ARMA      V   MIRA      B   SILENCIADOR"),X+441,Y-250,15,Amber,1.f);
@@ -93,21 +94,26 @@ void AHFHUD::DrawHUD()
             const float Center=X+300.f*(I-1);
             const float Left=Center-141.f;
             const bool bCurrent=Game.Weapon==I;
-            const bool bEquipped=(Game.Kit & (1<<I))!=0;
             Box(Left,Y-200,282,80,bCurrent ? Selected : Dark);
             Box(Left,Y-200,282,3,bCurrent ? Amber : Faint);
             Label(Weapons[I],Center,Y-187,23,bCurrent ? Amber : Paper,.5f);
             Label(Types[I],Center,Y-152,14,Paper,.5f);
             Button(I,Left,Y-200,282,80);
+        }
+        for (int32 I=0; I<4; ++I)
+        {
+            const float Center=X+225.f*(I-1.5f);
+            const float Left=Center-103.5f;
+            const bool bEquipped=(Game.Kit & (1<<I))!=0;
             // The preview meshes live in front of the camera, between the two rows.
-            if (!bEquipped) Box(Left,Y-86,282,212,FLinearColor(0.f,0.f,0.f,.45f));
-            Box(Left,Y+126,282,92,bEquipped ? Selected : Dark);
-            Box(Left,Y+126,282,3,bEquipped ? Amber : Faint);
+            if (!bEquipped) Box(Left,Y-86,207,212,FLinearColor(0.f,0.f,0.f,.45f));
+            Box(Left,Y+126,207,92,bEquipped ? Selected : Dark);
+            Box(Left,Y+126,207,3,bEquipped ? Amber : Faint);
             Label(GearNames[I],Center,Y+139,17,Paper,.5f);
             Label(Details[I],Center,Y+165,15,Paper,.5f);
             Label(bEquipped ? TEXT("EQUIPADO") : TEXT("EQUIPAR"),Center,Y+192,14,
                   bEquipped ? Amber : Paper,.5f);
-            Button(I+3,Left,Y-86,282,304);
+            Button(I+3,Left,Y-86,207,304);
         }
         Label(Game.Optic ? TEXT("Mira avançada") : TEXT("Mira padrão"),X-441,Y+243,16,Paper);
         Label(Game.Suppressed ? TEXT("Silenciador instalado") : TEXT("Sem silenciador"),X-441,Y+268,16,Paper);
@@ -115,7 +121,7 @@ void AHFHUD::DrawHUD()
               Soldier->CanSave() ? Paper : Warning,.5f);
         Box(X+159,Y+237,282,54,Selected);
         Label(TEXT("[ENTER]    PRONTO"),X+300,Y+254,17,Amber,.5f);
-        Button(6,X+159,Y+237,282,54);
+        Button(7,X+159,Y+237,282,54);
         return;
     }
     if (Soldier->ShowingMap())
@@ -195,7 +201,7 @@ void AHFHUD::DrawHUD()
         Label(TEXT("Roda do mouse ao mirar  ajustar zoom da HF-07 e da HF-12"),X-345,Y+148,16,Paper);
         Label(TEXT("G  arma      V  mira      B  silenciador      H  explorar a vila"),X-345,Y+175,16,Paper);
         Label(TEXT("C  chuva      L  clima e horário      F  reiniciar      Enter  avançar"),X-345,Y+202,16,Paper);
-        Label(TEXT("I  equipamento no arsenal     Q  faca     X  kit médico na arena"),X-345,Y+226,16,Paper);
+        Label(TEXT("I  equipamento no arsenal     Q  faca     X  kit médico     T  granada"),X-345,Y+226,16,Paper);
         Label(Soldier->CanSave() ? TEXT("Medalhas e recordes ficam salvos neste dispositivo.") :
             TEXT("Falha ao salvar. O progresso atual só está disponível nesta sessão."),
             X-345,Y+257,15,Soldier->CanSave()?Amber:Warning);
@@ -300,7 +306,7 @@ void AHFHUD::DrawHUD()
         Box(52,131,238,4,Faint);
         Box(52,131,2.38f*Game.Health,4,Game.Health<35 ? Warning : Amber);
         const FLinearColor Shield(.31f,.77f,1.f);
-        Box(34,145,274,75,Panel);
+        Box(34,145,274,101,Panel);
         Label((Game.Kit & 1) ? FString::Printf(TEXT("COLETE   %d / 50"),Game.Armor) :
               FString(TEXT("SEM COLETE")),52,149,15,Shield);
         Box(52,174,238,4,Faint);
@@ -308,13 +314,25 @@ void AHFHUD::DrawHUD()
         Label((Game.Kit & 2) ? TEXT("[Q]  FACA") : TEXT("SEM FACA"),52,191,14,Paper);
         Label((Game.Kit & 4) ? (Game.Meds ? TEXT("[X]  KIT   +40") : TEXT("KIT USADO")) :
               TEXT("SEM KIT"),290,191,14,Game.Meds ? Amber : Paper,1.f);
+        if (Game.Fuse>0.f)
+        {
+            const float Dist=FMath::Sqrt(FMath::Square(Game.GrenadeX-Game.X)+
+                                         FMath::Square(Game.GrenadeY-Game.Y)+
+                                         FMath::Square(Game.GrenadeZ-Game.Z-.55f*Game.Eye));
+            const bool bClose=Dist<FHFTraining::BlastRadius;
+            Label(bClose ? TEXT("AFASTE-SE!") : TEXT("GRANADA"),52,217,14,bClose ? Warning : Amber);
+            Label(FString::Printf(TEXT("%.1f m    %.1f s"),Dist,Game.Fuse),290,217,14,Paper,1.f);
+        }
+        else Label((Game.Kit & FHFTraining::Grenade) ?
+            (Game.Grenades ? TEXT("[T]  GRANADA    1") : Game.Toss>0.f ? TEXT("LANÇANDO GRANADA") :
+             TEXT("GRANADA USADA")) : TEXT("SEM GRANADA"),52,217,14,Game.Grenades ? Amber : Paper);
     }
     if (!Game.Running || bWorkshop || bPlaza)
     {
         Box(X-383,Height-116,766,84,Panel);
         Label(Game.Stage==4 && Game.Weapon==1 ? TEXT("Troque de arma com G para ajustar o zoom.") :
             Mission[Game.Stage],X,Height-101,18,Amber,.5f);
-        Label(bBots ? TEXT("M  mapa    Q  faca    X  kit médico    TAB  controles") :
+        Label(bBots ? TEXT("M  mapa    Q  faca    X  kit médico    T  granada    TAB  controles") :
             TEXT("M  mapa    G  arma    V  mira    B  silenciador    H  explorar    TAB  controles"),
             X,Height-67,15,Paper,.5f);
     }

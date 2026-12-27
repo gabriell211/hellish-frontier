@@ -105,7 +105,7 @@ const {resolve}=require('node:path');
     const gear=await page.evaluate(()=>{
       const {w,read,c}=campus;
       const portraits=Object.values(w.portraits);
-      c.begin(6,0);c.kit(7);
+      c.begin(6,0);c.kit(15);
       const plate=w.strike({...read(),x:2.25,y:4},0,-.03);
       const miss=w.strike({...read(),x:2.25,y:1},0,-.03);
       c.begin(5,0);
@@ -113,7 +113,20 @@ const {resolve}=require('node:path');
       const bot=w.strike({...p,x:m.x,y:m.y-1.6},0,-.18);
       return [new Set(portraits).size,plate.index,miss.index,bot.index];
     });
-    assert.deepEqual(gear,[3,0,-1,0]);
+    assert.deepEqual(gear,[4,0,-1,0]);
+    // Sample both hand poses and the WebGL blast, using live physics.
+    const snapshots=await page.evaluate(()=>{
+      const {w,c,move,draw}=campus;
+      c.begin(5,0);
+      if(!c.toss(0,0))throw Error('grenade unavailable');
+      return [.18,.22,1.81].map(t=>{
+        const p=move(t);
+        draw(0,-.045);
+        return [p.toss>0,p.fuse>0,p.blast>0,p.hits,p.shots];
+      });
+    });
+    assert.deepEqual(snapshots,[[true,false,false,0,0],[true,true,false,0,0],[false,false,true,1,0]]);
+    await photo('Granada');
     assert.deepEqual(errors,[]);
     console.log('OK connected plaza, bench and live combat',exposed,protectedSide);
   }catch(e){console.error(errors.slice(0,3));throw e}

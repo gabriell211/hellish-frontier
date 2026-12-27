@@ -5,6 +5,7 @@ import {createSquad} from './combat.js';
 import {createTrace} from './collision.js';
 import {createDamage} from './damage.js';
 import {movableCover} from './raincover.js';
+import {grenadeFX} from './grenade.js';
 import {kitStudio,makeTools} from './kit.js';
 import {createRig} from './handling.js';
 import {makeWeather} from './weather.js';
@@ -75,7 +76,7 @@ export async function view(canvas, progress) {
   const names=[...new Set(Object.values(board.materials).map(x=>x.surface).filter(Boolean))];
   const folders={};
   for (const [folder,file] of [['Campus','areas'],['Armory','arms']]){
-    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?map=5',{cache:'no-cache'})).json();
+    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?map=6',{cache:'no-cache'})).json();
     for(const [n,spec] of Object.entries(manifest.meshes)){
       board.meshes[n]=spec;
       folders[n]=folder;
@@ -291,6 +292,7 @@ export async function view(canvas, progress) {
   });
   const portraits=kitStudio(renderer,scene.environment,model);
   const animateTools=makeTools(camera,model);
+  const showGrenade=grenadeFX(scene,stage,model);
   const rig=createRig(model),weapon=rig.weapon;
   const flash=new T.PointLight(0xff9b32,0,3);
   weapon.add(flash);
@@ -498,7 +500,7 @@ export async function view(canvas, progress) {
     districts(p);
     squad.sync(p);
     if(p.gun!==gun||!!p.quiet!==quiet)equip(p.gun,p.quiet);
-    weapon.visible=!p.tour&&level!==3&&!p.slash&&!p.heal;
+    weapon.visible=!p.tour&&level!==3&&!p.slash&&!p.heal&&!p.toss;
     const approach=level===7&&objects.Village.visible;
     objects.Stands.visible=!p.tour&&(level===0||approach);
     if(level===2){
@@ -645,7 +647,7 @@ export async function view(canvas, progress) {
       }
       wasMoving=moving;
     }
-    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,p.slash,p.heal,canvas.width,canvas.height].join('|');
+    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,p.slash,p.heal,p.toss,p.fuse,p.blast,canvas.width,canvas.height].join('|');
     if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!tracer&&!moving&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil}=p;
@@ -663,6 +665,7 @@ export async function view(canvas, progress) {
     camera.updateProjectionMatrix();
     rig.animate({...p,quiet},camera.aspect);
     animateTools(p,camera.aspect);
+    showGrenade(p,camera);
     flash.intensity=recoil>.62?(quiet?.8:7):0;
     camera.updateMatrixWorld(true);
     coating(p,sunny);
