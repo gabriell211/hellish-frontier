@@ -17,7 +17,14 @@ const {resolve}=require('node:path');
   try{
     await page.goto(process.env.HF_URL||'http://localhost:3000/');
     await page.waitForSelector('#start:enabled');
-    assert.equal(await page.locator('#stages>button').count(),7);
+    const village=page.locator('#stages>button');
+    const assertVillage=async()=>{
+      assert.deepEqual(await village.locator('strong').allTextContents(),['Vila']);
+      assert.equal(await village.count(),1);
+      assert.ok(await village.isVisible());
+      assert.ok(await page.locator('#stages').evaluate(el=>el.scrollWidth===el.clientWidth));
+    };
+    await assertVillage();
     await shot('Inicio');
     await page.click('#guide');await page.waitForSelector('dialog[open]');
     await page.click('#close');
@@ -27,14 +34,23 @@ const {resolve}=require('node:path');
       if(i>=2&&i<=4)await shot(name);
     }
     await page.setViewportSize({width:390,height:844});
-    await page.locator('#stages>button').last().click();
+    await assertVillage();
+    await village.click();
+    await page.waitForSelector('#atlas:visible');
+    assert.equal(await page.locator('#destinations button').count(),8);
+    assert.match(await page.innerText('#here'),/Arsenal/i);
+    await page.click('#atlas header button');
+    assert.ok(await page.isVisible('#settings.complete'));
     await page.click('#gun');await page.click('#scope');await page.click('#suppress');
     const gear=await page.evaluate(()=>JSON.parse(localStorage.getItem('serra.provas.v1')).gear);
     assert.deepEqual(gear,[1,1,1]);
     await shot('ArsenalMovel');
     await page.setViewportSize({width:844,height:390});
     await shot('Paisagem');
-    await page.keyboard.press('Digit4');
+    await assertVillage();
+    await village.click();
+    await page.locator('#destinations button').filter({hasText:'Pista'}).click();
+    await assertVillage();
     await page.click('#start');await page.waitForSelector('#hud.track:visible');
     await page.keyboard.down('KeyW');
     async function step(key,word){
@@ -56,6 +72,9 @@ const {resolve}=require('node:path');
     await page.reload();
     await page.waitForSelector('#start:enabled');
     assert.equal(await page.innerText('#passed'),'1 / 6');
+    await assertVillage();
+    await village.click();
+    assert.match(await page.locator('#destinations button').filter({hasText:'Pista'}).getAttribute('data-medal'),/^★{1,3}$/);
     assert.deepEqual(errors,[]);
     console.log('OK: weather, mobile landscape and portrait, gear, keyboard obstacle race, medals, next, reload.');
   }catch(e){

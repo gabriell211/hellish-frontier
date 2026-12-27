@@ -1,4 +1,4 @@
-import {origins,guns,stages} from './training.js';
+import {origins,guns,stages,metals} from './training.js';
 
 const $=id=>document.getElementById(id);
 const names=stages.map(([name])=>name);
@@ -13,7 +13,7 @@ const mapY=(i,y)=>{
   return (mapBase[i]-mapHeights[i]*fraction)/3.8;
 };
 
-export function makeCampus(go,choose,toggle,portraits){
+export function makeCampus(go,choose,toggle,portraits,records){
   const gear=[
     ['Vest','Colete','50 pts','Absorve até 50 pontos de dano antes de perder vida.'],
     ['Knife','Faca','Q  ·  2,1 m','Ataque de perto, sem gastar munição.'],
@@ -32,7 +32,6 @@ export function makeCampus(go,choose,toggle,portraits){
   }));
   const pins=names.map((name,i)=>{
     const b=document.createElement('button');
-    b.title=stages[i][1];
     b.innerHTML='<small>'+'0'+(i+1)+'</small>'+name;
     b.style.left=(i===7?50:mapX(origins[i][0]))+'%';
     b.style.top=[39,50,51,43,50,22,55,83][i]+'%';
@@ -70,7 +69,12 @@ export function makeCampus(go,choose,toggle,portraits){
       button.disabled=locked;
       button.setAttribute('aria-pressed',String(i===p.gun));
     }
-    pins.forEach((button,i)=>button.setAttribute('aria-current',String(i===p.stage)));
+    pins.forEach((button,i)=>{
+      button.setAttribute('aria-current',String(i===p.stage));
+      const best=records[i];
+      button.title=stages[i][1]+(best?' • '+metals[best.medal]+' • '+best.score+' pts':'');
+      if(best)button.dataset.medal='★'.repeat(best.medal);
+    });
     const pin=$('playerPin');
     pin.style.left=mapX(p.x+origins[p.stage][0])+'%';
     const top=mapY(p.stage,p.y);

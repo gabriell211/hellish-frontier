@@ -118,28 +118,14 @@ async function setup(){
   let p,session=0,zoom=1,wheel=0,lastWheel=0,previewFrame=0;
   let resumePanel=false,hitAngle=0;
   let notice='',noticeUntil=0,armorFlash=0;
-  const campus=makeCampus(travel,choose,toggleKit,world.portraits);
+  const campus=makeCampus(travel,choose,toggleKit,world.portraits,book.records);
   const zoomLabel=()=>String(Math.round(p.zoom*100)/100).replace('.',',')+'×';
   const label=start.querySelector('span');
   const titles=[['HELLISH','FRONTIER'],['ALVOS','MÓVEIS'],['INCURSÃO','URBANA'],['PISTA DE','OBSTÁCULOS'],['TIRO DE','PRECISÃO'],['ARENA DE','COMBATE'],['HELLISH','FRONTIER'],['PRAÇA','CENTRAL']];
   const say=(a,b)=>$('headline').innerHTML=a+'<br><span>'+b+'</span>';
-  const buttons=stages.slice(0,7).map(([name],i)=>{
-    const btn=document.createElement('button');
-    btn.innerHTML='<small>'+pad(i+1)+'</small><strong>'+name+'</strong><span></span>';
-    btn.style.setProperty('--photo','url("/Field/Textures/Preview'+i+'.png?map=4")');
-    btn.onclick=()=>select(i);
-    $('stages').append(btn);
-    return btn;
-  });
   function deck(){
     $('passed').textContent=book.complete+' / 6';
     $('graduation').textContent=book.complete===6?'CIRCUITO CONCLUÍDO':'CIRCUITO DE TREINO';
-    for(const [i,b] of buttons.entries()){
-      b.setAttribute('aria-current',i===selected?'true':'false');
-      const best=book.records[i];
-      b.querySelector('span').textContent=best?'★'.repeat(best.medal):'';
-      b.title=stages[i][1]+(best?' • '+metals[best.medal]+' • '+best.score+' pts':'');
-    }
     const best=book.records[selected];
     $('best').textContent=best?'★ '+metals[best.medal].toUpperCase()+'   /   '+best.score+' PTS   /   '+timer(best.seconds):'';
     $('settings').hidden=selected!==6&&!paused;
@@ -192,7 +178,6 @@ async function setup(){
     label.textContent=i===0?'INICIAR TREINO':i===6?'ENTRAR NO ARSENAL':i===7?'ENTRAR NA PRAÇA':'INICIAR PROVA';
     yaw=i===0?-.096:i===2?-.08:0;
     pitch=i===0?.065:i===6?-.1:0;
-    buttons[i]?.scrollIntoView({block:'nearest',inline:'nearest'});
     render();
   }
   function instruct(){
@@ -316,7 +301,7 @@ async function setup(){
   $('toss').onclick=throwGrenade;
   $('slash').onclick=()=>useTool(false);
   $('heal').onclick=()=>useTool(true);
-  $('map').onclick=$('fieldMap').onclick=()=>openPanel('atlas');
+  $('village').onclick=$('map').onclick=$('fieldMap').onclick=()=>openPanel('atlas');
   const busy=()=>!!(p.reload||p.attach||p.slash||p.heal||p.toss);
   const variable=()=>scope&&!p.tour&&p.stage!==3&&p.gun!==1&&!busy();
   function adjustZoom(delta){
@@ -641,7 +626,7 @@ async function setup(){
   joy.onpointerup=joy.onpointercancel=()=>{stickX=stickY=0;joy.firstElementChild.style.transform=''};
   window.onresize=()=>{if($('atlas').open)campus.update(p,yaw);world.resize();render()};
   select(6);
-  $('map').disabled=false;
+  $('village').disabled=$('map').disabled=false;
   document.body.classList.remove('loading');
   $('tour').hidden=false;
   $('progress').hidden=true;

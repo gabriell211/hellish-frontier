@@ -16,7 +16,7 @@
     <span>CAMPO DE TREINO</span>
   </div>
   <div class="tools">
-    <button id="map" disabled aria-label="Mapa do campo" title="Mapa do campo (M)"><svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg></button>
+    <button id="map" disabled aria-label="Mapa da vila" title="Mapa da vila (M)"><svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg></button>
     <button id="guide" aria-label="Guia dos controles" title="Controles (Tab)">?</button>
     <button disabled id="rain" aria-label="Chuva" aria-pressed="false" title="Chuva (C)"><svg viewBox="0 0 24 24"><path d="M5.4 14.4A4.5 4.5 0 0 1 6 5.5a6.3 6.3 0 0 1 11.7 1.3A4 4 0 0 1 19 14.6M9 14l-2 5m7-5-3 7m7-5-1.5 3.5"/></svg><span>CHUVA &nbsp; C</span></button>
     <button id="light" disabled aria-label="Alternar clima e horário" title="Clima e horário (L)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></svg></button>
@@ -43,7 +43,13 @@
   <div id="deck">
     <div class="chapter"><div><b id="graduation">CIRCUITO DE TREINO</b> <em id="passed"></em></div>
     <button id="conditions" title="Alternar clima (L)">Nublado</button></div>
-    <nav id="stages" aria-label="Setores de treinamento"></nav>
+    <nav id="stages" aria-label="Mapa de treinamento">
+      <button id="village" disabled aria-current="true" aria-haspopup="dialog" aria-controls="atlas" title="Abrir mapa da Vila (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14.5 4 9a8 8 0 1 1 16 0c0 5.5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>
+        <strong>Vila</strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg>
+      </button>
+    </nav>
   </div>
   <footer>
     <div class="keys"><span><kbd>M</kbd> Mapa</span><span><kbd>WASD</kbd> Mover</span><span><kbd>SHIFT</kbd> Correr</span><span><kbd>ESPAÇO</kbd> Pular</span>
@@ -51,7 +57,7 @@
     <span><svg viewBox="0 0 17 23"><rect x="2" y="1" width="13" height="20" rx="6" fill="none" stroke="currentColor"/><path d="M14 6q0-4-5-4v7h5z"/></svg> Mirar</span>
     <span><kbd>R</kbd> Recarregar</span><span><kbd>F</kbd> Reiniciar</span><span><kbd>H</kbd> Explorar</span></div>
     <div class="mobile">Arraste para mirar • Use o controle à esquerda para andar</div>
-    <aside>SERRA DO SINO <b>/</b> 0.4</aside>
+    <aside>SERRA DO SINO <b>/</b> 0.6.1</aside>
   </footer>
 </main>
 <div id="hud" hidden>
@@ -82,8 +88,8 @@
   <div class="mobile" id="actions"><button id="zoom">MIRA</button><button id="fire">TIRO</button><button id="mag">R</button></div>
   <div id="caption">M &nbsp; MAPA &nbsp; · &nbsp; ESC &nbsp; PAUSAR</div>
 </div>
-<dialog id="atlas" class="panel" aria-label="Mapa do campo de treinamento">
-  <header><div><small>SERRA DO SINO &nbsp; / &nbsp; BRASIL</small>MAPA DO CAMPO</div><button aria-label="Fechar mapa">×</button></header>
+<dialog id="atlas" class="panel" aria-label="Mapa da vila">
+  <header><div><small>SERRA DO SINO &nbsp; / &nbsp; BRASIL</small>MAPA DA VILA</div><button aria-label="Fechar mapa">×</button></header>
   <div class="plan">
     <svg viewBox="0 0 900 380" preserveAspectRatio="none" aria-hidden="true">
       <defs>

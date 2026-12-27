@@ -2,7 +2,7 @@
 
 ![Combate no pátio do arsenal](Docs/Combate.png)
 
-**Circuito de treinamento para um jogador · versão 0.6.0**
+**Circuito de treinamento para um jogador · versão 0.6.1**
 [Jogar no navegador](https://hellish-frontier.vercel.app/) · [Ver a praça](Docs/Praca.png) · [Ver a bancada](Docs/Bancada.png)
 
 Você começa no arsenal. Escolha uma arma no menu ou aproxime-se da bancada à esquerda e pressione **E**. Teste a arma nas três placas à direita. Para entrar em combate, siga em frente pelo portão **Arena**. Saia pelos fundos da oficina para chegar à praça e explorar as demais provas. Abra o mapa com **M** para conferir sua posição ou ir direto a um setor.
@@ -84,7 +84,7 @@ A roda altera o zoom em passos de 0,5×. Use **V** para alternar a óptica. Cada
 
 Durante a partida, **R** faz a mão de apoio retirar o carregador e encaixar outro em 1,45 s. **B** monta ou remove o silenciador em 1,15 s, com duas giradas do pulso. O efeito sobre o disparo muda ao fim do movimento. Pausar interrompe o som e a animação até a retomada.
 
-No celular, deslize a faixa de setores para ver todas as opções. Use o controle da esquerda para andar e arraste o cenário para mirar. O botão de interação muda perto das portas e dos obstáculos.
+No celular, toque em **Vila** para abrir o mapa e escolher um setor. Todos os treinos ficam na mesma vila. Use o controle da esquerda para andar e arraste o cenário para mirar. O botão de interação muda perto das portas e dos obstáculos.
 
 Os passos acompanham a distância percorrida. Na vila, caminhe com e sem chuva para ouvir a diferença nas pedras. Atravesse a porta do café para ouvir o assoalho. No estande, avance até a areia. Saltar interrompe os passos até o impacto da aterrissagem. O deslize tem um efeito de atrito próprio.
 

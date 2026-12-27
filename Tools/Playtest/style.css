@@ -84,7 +84,7 @@ strong{font:22px Head;color:var(--gold)}
 @media(max-width:680px),(pointer:coarse){#rain span{display:none}#rain{width:36px;padding:6px}.tools{gap:5px}}
 @media(max-width:395px){.mast span{max-width:78px}.tools{right:3%}}
 
-/* Circuit selector and briefing */
+/* Village map and briefing */
 [hidden]{display:none!important}
 :root{--gut:4.3vw}
 main{background:linear-gradient(90deg,#050d12ee,#06101785 29%,transparent 66%),linear-gradient(0deg,#040d11fa,#071115bc 19%,transparent 41%,transparent 78%,#050c1099)}
@@ -96,23 +96,20 @@ h1{font-size:min(13.7vh,9vw);letter-spacing:-.02em}
 #start{padding:12px 20px;font-size:20px;min-width:249px}
 #tour{font-size:14px;margin-top:8px}
 #best{font:12px Mono;color:#f9daa0;margin-top:10px;max-width:44vw}
-#deck{position:absolute;left:var(--gut);right:var(--gut);bottom:10.7%}
-.chapter,nav,.sector{display:flex;align-items:center}
+#deck{position:absolute;left:var(--gut);right:var(--gut);max-width:480px;bottom:10.7%}
+.chapter,.sector{display:flex;align-items:center}
 .chapter{justify-content:space-between;margin-bottom:10px;letter-spacing:.13em;font:12px Mono}
 .chapter b{color:#ffca60;font-weight:500}
 .chapter em{opacity:1;margin-left:14px;letter-spacing:.05em}
 #conditions{font:12px Mono;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
 #conditions:after{content:"›";font:bold 21px/12px Arial;color:var(--gold)}
-nav{gap:.68vw}nav button{position:relative;flex:1;height:clamp(70px,11vh,124px);min-width:0;display:flex;align-items:flex-end;isolation:isolate;padding:10px 12px;border:1px solid #fffbeb55;text-align:left;background:#11191d;overflow:hidden}
-nav button:before{content:"";inset:0;position:absolute;z-index:-1;background:linear-gradient(0deg,#02080dde,#080f1333 73%),var(--photo) center/cover;filter:saturate(.77);opacity:.82;transition:transform .2s}
-nav button:hover:before,nav button[aria-current=true]:before{opacity:1;filter:none;transform:scale(1.07)}
-nav button:hover{border-color:white}
-nav button[aria-current=true]{border:2px solid var(--gold);padding:9px 11px;color:#ffd05c}
-nav button[aria-current=true]:after{content:"";height:3px;background:var(--gold);width:100%;position:absolute;bottom:0;left:0}
-nav small{position:absolute;top:7px;left:8px;font:11px Mono;background:#060e14d9;padding:2px 5px;letter-spacing:.05em}
-nav button[aria-current=true] small{background:var(--gold);color:#111819}
-nav strong{font:clamp(15px,1.5vw,28px)/1 Head;text-transform:uppercase;letter-spacing:.04em;color:inherit;text-shadow:0 1px 6px black}
-nav span{position:absolute;right:5px;top:6px;color:#ffca62;text-shadow:0 2px 2px black}
+#village{width:100%;height:clamp(70px,11vh,112px);display:flex;align-items:center;gap:10px;padding:0 18px;
+  border:1px solid #e5ba6b9c;border-left:4px solid var(--gold);
+  background:linear-gradient(90deg,#071219f5,#071219b8 23%,#07121912 62%,#071219c7),url("/Field/Textures/Preview0.png") center 55%/cover}
+#village strong{font:clamp(24px,2vw,32px)/1 Head;text-transform:uppercase;letter-spacing:.06em;text-shadow:0 2px 6px #000}
+#village svg{width:22px;stroke:var(--gold);fill:none;stroke-width:1.9;stroke-linejoin:round}
+#village svg:last-child{margin-left:auto;color:inherit;stroke:currentColor}
+#village:is(:hover,:focus-visible){border-color:var(--gold);color:var(--gold)}
 footer{bottom:3.6%;font-size:12px;right:var(--gut)}
 #settings{position:absolute;top:32%;right:var(--gut);display:grid;gap:5px}
 #settings button{font:13px Mono;color:#fff;text-align:left;background:#071219d9;border-left:3px solid var(--gold);padding:13px}
@@ -147,15 +144,13 @@ dialog header button{font-size:27px;color:var(--gold)}
 #hud #controls button{width:33px;height:33px;font:14px Head}
 @media(max-width:1000px){
  #brief{max-width:41vw}.chapter{font-size:11px}
- nav button{padding:7px}nav button[aria-current=true]{padding:6px}
  #settings{right:3%}#settings button{font-size:11px}
  .keys{gap:11px}.keys span{gap:4px}
 }
 @media(max-width:760px),(pointer:coarse){
  .launch{max-width:92vw}#brief{max-width:min(88vw,440px)}
  #deck{bottom:8%}footer{bottom:2%;font-size:11px}
- nav{overflow-x:auto;scrollbar-width:none;gap:6px;touch-action:pan-x}nav *{touch-action:pan-x}
- nav button{min-width:100px;height:75px}nav small{font-size:10px}
+ #village{height:75px;padding:0 14px}
  .mast{top:4%;font-size:11px;letter-spacing:.09em;gap:6px}.tools{top:3.5%}
  .chapter,.chapter button,#conditions{font-size:10px}.chapter em{margin-left:4px}
  /* Fixed spacing between HUD rows, independent of the phone's aspect ratio. */
@@ -212,7 +207,7 @@ dialog header button{font-size:27px;color:var(--gold)}
  #start{min-width:191px;padding:7px 10px;font-size:15px}
  #tour{font-size:12px;padding:2px;margin:3px 0}
  #best{font-size:10px;margin-top:2px}
- #deck{bottom:5%}nav button{height:14.6vh;min-width:86px}nav small{top:4px;left:5px;font-size:9px}
+ #deck{bottom:5%}#village{height:14.6vh}
  .loc{font-size:9px}footer{display:none}.chapter{margin-bottom:5px}.mast{top:4.4%}
  @media (min-width:761px) and (pointer:fine){
   #radio{bottom:7%;max-width:42vw}#sectorInfo{top:17%}
@@ -275,6 +270,7 @@ body.loading{background:#081015 url("/Field/Textures/Preview0.png") center/cover
 #destinations button{position:absolute;transform:translate(-50%,-50%);background:#081319ef;text-transform:uppercase;font:clamp(13px,1.5vw,18px) Head;
   border:1px solid #87a3a4;letter-spacing:.035em;padding:8px 10px;white-space:nowrap}
 #destinations button small{font:11px Mono;color:var(--gold);margin-right:6px}
+#destinations button[data-medal]:after{content:attr(data-medal);position:absolute;top:-8px;right:0;padding:0 3px;background:#081319;color:var(--gold);font:11px Arial}
 #destinations button[aria-current=true]{color:#87fbf1;border-color:#6fefdd}
 #destinations button:hover{background:var(--gold);color:#0c1a20}
 #destinations button:hover small{color:#0c1a20}
@@ -299,7 +295,7 @@ body.loading{background:#081015 url("/Field/Textures/Preview0.png") center/cover
   #hud #fieldMap{top:calc(var(--gear-top) + 64px)}
   #hud:is(.plaza,.track) #fieldMap{top:var(--gear-top)}
   #destinations{display:grid;grid-template-columns:repeat(2,1fr);position:relative;gap:7px;padding:14px;height:auto}
-  #destinations button{position:static;transform:none;text-align:left;padding:10px;font-size:16px}
+  #destinations button{position:relative;left:auto!important;top:auto!important;transform:none;text-align:left;padding:10px;font-size:16px}
   #destinations button small{display:inline}
   .plan{aspect-ratio:auto;padding-top:41%}.plan svg{height:auto}
   .plan #playerPin{width:12px;height:16px;top:var(--pin-top)!important}
