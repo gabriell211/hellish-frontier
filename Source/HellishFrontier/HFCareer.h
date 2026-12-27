@@ -23,9 +23,12 @@ public:
     int32 Optic = 0;
     UPROPERTY(SaveGame)
     bool bSuppressor = false;
+    UPROPERTY(SaveGame)
+    int32 Kit = 7;
 
     void Initialize()
     {
+        Kit &= 7;
         Records.SetNumZeroed(6);
         Medals.SetNumZeroed(6);
         BestTimes.SetNumZeroed(6);

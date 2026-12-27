@@ -5,6 +5,7 @@ import {createSquad} from './combat.js';
 import {createTrace} from './collision.js';
 import {createDamage} from './damage.js';
 import {movableCover} from './raincover.js';
+import {kitStudio,makeTools} from './kit.js';
 import {createRig} from './handling.js';
 import {makeWeather} from './weather.js';
 import {wetRoad,coatedGlass,haze as scatter} from './optics.js';
@@ -70,11 +71,11 @@ export async function view(canvas, progress) {
   scene.environmentIntensity=.31;
   pm.dispose();
   const loader=new T.TextureLoader(), tex={}, meshes={}, mats={}, vertex={};
-  const board=await (await fetch('/Field/scene.json?map=4',{cache:'no-cache'})).json();
+  const board=await (await fetch('/Field/scene.json?map=5',{cache:'no-cache'})).json();
   const names=[...new Set(Object.values(board.materials).map(x=>x.surface).filter(Boolean))];
   const folders={};
   for (const [folder,file] of [['Campus','areas'],['Armory','arms']]){
-    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?map=4',{cache:'no-cache'})).json();
+    const manifest=await (await fetch('/Field/'+folder+'/'+file+'.json?map=5',{cache:'no-cache'})).json();
     for(const [n,spec] of Object.entries(manifest.meshes)){
       board.meshes[n]=spec;
       folders[n]=folder;
@@ -288,6 +289,8 @@ export async function view(canvas, progress) {
     stage.add(prop);
     return prop;
   });
+  const portraits=kitStudio(renderer,scene.environment,model);
+  const animateTools=makeTools(camera,model);
   const rig=createRig(model),weapon=rig.weapon;
   const flash=new T.PointLight(0xff9b32,0,3);
   weapon.add(flash);
@@ -495,7 +498,7 @@ export async function view(canvas, progress) {
     districts(p);
     squad.sync(p);
     if(p.gun!==gun||!!p.quiet!==quiet)equip(p.gun,p.quiet);
-    weapon.visible=!p.tour&&level!==3;
+    weapon.visible=!p.tour&&level!==3&&!p.slash&&!p.heal;
     const approach=level===7&&objects.Village.visible;
     objects.Stands.visible=!p.tour&&(level===0||approach);
     if(level===2){
@@ -558,6 +561,17 @@ export async function view(canvas, progress) {
     if(kind)onImpact?.(kind,hit,target,wet,damage);
     state=null;
     return target;
+  }
+  function strike(p,yaw,pitch){
+    sync(p);
+    stage.updateMatrixWorld(true);
+    const eye=new T.Vector3(p.x,p.z+p.eye,-p.y);
+    const direction=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+    const first=trace.castFrom(eye,direction,2.1,level===5?[...squad.colliders,...colliders]:colliders);
+    if(!first)return {index:-1,distance:0};
+    // Only the closest triangle can receive the strike. Armor plates and
+    // walls block it, but a knife does not leave a bullet crater.
+    return {index:first.object.userData.index??-1,distance:first.distance};
   }
   function resolveShots(core,p,onShot,onImpact){
     if(p.stage!==5||!p.incoming.length)return;
@@ -631,7 +645,7 @@ export async function view(canvas, progress) {
       }
       wasMoving=moving;
     }
-    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,canvas.width,canvas.height].join('|');
+    const key=[camera.aspect,p.x,p.y,p.z,p.eye,p.zoom,p.yaw,p.pitch,p.aim.toFixed(3),p.recoil.toFixed(3),p.bob,p.step,p.reload,p.attach,p.slash,p.heal,canvas.width,canvas.height].join('|');
     if(key===state&&!renderer.shadowMap.needsUpdate&&!change&&!debris&&!tracer&&!moving&&!weather.rain.value)return;
     state=key;
     const {x,y,z,yaw,pitch,aim,recoil}=p;
@@ -648,6 +662,7 @@ export async function view(canvas, progress) {
     viewModel.scale.set(modelScale,modelScale,1);
     camera.updateProjectionMatrix();
     rig.animate({...p,quiet},camera.aspect);
+    animateTools(p,camera.aspect);
     flash.intensity=recoil>.62?(quiet?.8:7):0;
     camera.updateMatrixWorld(true);
     coating(p,sunny);
@@ -655,5 +670,5 @@ export async function view(canvas, progress) {
     renderer.render(scene,camera);
   }
   renderer.shadowMap.needsUpdate=true;
-  return {board,shoot,resolveShots,training,frame,resize,lighting,showWeapon,setRain,sky,climateState,location,sync};
+  return {board,portraits,shoot,strike,resolveShots,training,frame,resize,lighting,showWeapon,setRain,sky,climateState,location,sync};
 }

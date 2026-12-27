@@ -6,6 +6,7 @@ const errors=[],warnings=[];
 const stub=`export async function view(){
  return {frame(p){window.drawn=p},climateState(){return {rain:0}},resize(){},location(){},
          setRain(){},sky(){},shoot(){return -1},
+         strike(){window.strikes=(window.strikes||0)+1;return {index:-1,distance:0}},
          resolveShots(core,p,report){p.incoming.forEach((event,i)=>{
            core.resolveEnemy(i,1);report(event,event.onTarget);
          })}};
@@ -130,6 +131,25 @@ async function walk(b){
     try{await p.waitForFunction(check)}finally{await p.keyboard.up(key)}
   };
   try{
+    await p.keyboard.press('KeyI');
+    await p.waitForSelector('#rack:visible');
+    await p.click('#rackKit button:nth-child(2)');
+    await p.click('#ready');
+    await p.waitForFunction(()=>drawn.kit===5);
+    await p.keyboard.press('KeyQ');
+    assert.equal(await p.evaluate(()=>drawn.slash),0);
+    await p.reload();
+    await p.waitForSelector('#start:enabled');
+    assert.equal(await p.getAttribute('#kit button:nth-child(2)','aria-pressed'),'false');
+    await p.click('#kit button:nth-child(2)');
+    await p.click('#start');
+    await p.waitForFunction(()=>drawn.kit===7&&clips.some(c=>c.name==='Brief6'));
+    await p.keyboard.press('KeyQ');
+    await p.waitForFunction(()=>drawn.slash>0);
+    await p.waitForFunction(()=>drawn.slash===0);
+    assert.equal(await p.evaluate(()=>window.strikes),1);
+    assert.ok(await p.evaluate(()=>clips.some(c=>c.name==='KnifeSwing')));
+    assert.equal(await p.evaluate(()=>drawn.shots),0);
     // Reach the real counter prompt, switch rifle, walk through the gate,
     // take a burst and retreat. Do not use sector shortcuts for this path.
     await go('KeyA',()=>drawn.x< -2.8);
@@ -137,10 +157,20 @@ async function walk(b){
     await p.keyboard.press('KeyE');
     await p.waitForSelector('#rack:visible');
     await p.click('#options button:last-child');
+    await p.click('#ready');
     await p.waitForFunction(()=>drawn.gun===2&&!document.querySelector('#hud').hidden);
     await go('KeyD',()=>drawn.x>=-.1);
     await go('KeyW',()=>drawn.stage===5&&drawn.y>.6);
-    await p.waitForFunction(()=>drawn.health<100&&clips.some(c=>c.name==='Shot07'));
+    await p.waitForFunction(()=>drawn.armor<50&&clips.some(c=>c.name==='Shot07'));
+    assert.equal(await p.evaluate(()=>drawn.health),100);
+    assert.equal(await p.evaluate(()=>drawn.kit),7);
+    assert.ok(await p.evaluate(()=>clips.some(c=>c.name==='ArmorHit')));
+    await p.waitForFunction(()=>drawn.health<100);
+    await p.keyboard.press('KeyX');
+    await p.waitForFunction(()=>drawn.heal>0&&!drawn.meds);
+    assert.ok(await p.evaluate(()=>clips.some(c=>c.name==='Medkit')));
+    await p.waitForFunction(()=>drawn.heal===0);
+    assert.equal(await p.evaluate(()=>drawn.meds),0);
     assert.equal((await read(p)).gun,2);
     await go('KeyS',()=>drawn.stage===6);
     assert.equal(await p.evaluate(()=>drawn.health),100);
@@ -162,7 +192,7 @@ async function touch(b){
    for(const [width,height] of [[320,568],[360,640],[390,844],[568,320],[640,360],[844,390]]){
      await p.setViewportSize({width,height});
      const issues=await p.evaluate(()=>{
-       const list=['ammo','controls','sectorInfo','radio','actions','pause','joy','interact'];
+       const list=['ammo','controls','sectorInfo','radio','actions','pause','joy','interact','quickKit'];
        const rect=id=>document.getElementById(id).getBoundingClientRect();
        const problems=[];
        for(let i=0;i<list.length;i++){
@@ -179,6 +209,12 @@ async function touch(b){
    await p.setViewportSize({width:390,height:844});
  }
  try{
+  await tap('slash');
+  await p.waitForFunction(()=>drawn.slash>0);
+  await p.waitForFunction(()=>drawn.slash===0);
+  await tap('heal');
+  await p.waitForSelector('#utility:visible');
+  assert.equal(await p.evaluate(()=>drawn.meds),1);
   for(const [code,base] of [['07',2],['09',1.45],['12',4]]){
     if(code!=='07')await tap('swap');
     await gear(base);assert.ok((await read(p)).gear.includes(code));

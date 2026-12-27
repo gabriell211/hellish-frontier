@@ -66,12 +66,58 @@ void AHFHUD::DrawHUD()
         TEXT("Pule a barreira, escale o muro e deslize até a chegada."),
         TEXT("Use V e a roda do mouse ao mirar. Compense o vento e a queda."),
         TEXT("Sobreviva a três ondas. Use as barreiras como cobertura."),
-        TEXT("Escolha uma arma à esquerda. Siga em frente para enfrentar os robôs."),
+        TEXT("[I]   Escolha arma e equipamento. Siga em frente até a arena."),
         TEXT("Entre por um dos portões. A arena fica depois do arsenal.")
     };
     static const TCHAR* Medals[]={TEXT("—"),TEXT("BRONZE"),TEXT("PRATA"),TEXT("OURO")};
     static const TCHAR* Weapons[]={TEXT("HF-07"),TEXT("HF-09"),TEXT("HF-12")};
     const FLinearColor Warning(1.f,.19f,.085f);
+    if (Soldier->ShowingGear())
+    {
+        const FLinearColor Selected(.105f,.172f,.153f,.94f);
+        const FLinearColor Dark(.008f,.014f,.013f,.94f);
+        const auto Button=[&](int32 Id,float Left,float Top,float W,float H)
+        {
+            AddHitBox(FVector2D(Left,Top)*ScaleUI,FVector2D(W,H)*ScaleUI,
+                FName(*FString::Printf(TEXT("Pick%d"),Id)),true);
+        };
+        static const TCHAR* Types[]={TEXT("CARABINA"),TEXT("SUBMETRALHADORA"),TEXT("PRECISÃO")};
+        static const TCHAR* GearNames[]={TEXT("[Z]   COLETE"),TEXT("[N]   FACA"),TEXT("[J]   KIT MÉDICO")};
+        static const TCHAR* Details[]={TEXT("Absorve 50 de dano"),TEXT("Q   Golpe até 2,1 m"),
+                                       TEXT("X   +40 de vida por rodada")};
+        Box(X-441,Y-280,882,3,Amber);
+        Label(TEXT("ARSENAL     /     EQUIPAMENTO"),X-441,Y-256,23,Paper);
+        Label(TEXT("G   ARMA      V   MIRA      B   SILENCIADOR"),X+441,Y-250,15,Amber,1.f);
+        for (int32 I=0; I<3; ++I)
+        {
+            const float Center=X+300.f*(I-1);
+            const float Left=Center-141.f;
+            const bool bCurrent=Game.Weapon==I;
+            const bool bEquipped=(Game.Kit & (1<<I))!=0;
+            Box(Left,Y-200,282,80,bCurrent ? Selected : Dark);
+            Box(Left,Y-200,282,3,bCurrent ? Amber : Faint);
+            Label(Weapons[I],Center,Y-187,23,bCurrent ? Amber : Paper,.5f);
+            Label(Types[I],Center,Y-152,14,Paper,.5f);
+            Button(I,Left,Y-200,282,80);
+            // The preview meshes live in front of the camera, between the two rows.
+            if (!bEquipped) Box(Left,Y-86,282,212,FLinearColor(0.f,0.f,0.f,.45f));
+            Box(Left,Y+126,282,92,bEquipped ? Selected : Dark);
+            Box(Left,Y+126,282,3,bEquipped ? Amber : Faint);
+            Label(GearNames[I],Center,Y+139,17,Paper,.5f);
+            Label(Details[I],Center,Y+165,15,Paper,.5f);
+            Label(bEquipped ? TEXT("EQUIPADO") : TEXT("EQUIPAR"),Center,Y+192,14,
+                  bEquipped ? Amber : Paper,.5f);
+            Button(I+3,Left,Y-86,282,304);
+        }
+        Label(Game.Optic ? TEXT("Mira avançada") : TEXT("Mira padrão"),X-441,Y+243,16,Paper);
+        Label(Game.Suppressed ? TEXT("Silenciador instalado") : TEXT("Sem silenciador"),X-441,Y+268,16,Paper);
+        Label(Soldier->CanSave() ? TEXT("Seleção salva") : TEXT("Falha ao salvar"),X,Y+256,15,
+              Soldier->CanSave() ? Paper : Warning,.5f);
+        Box(X+159,Y+237,282,54,Selected);
+        Label(TEXT("[ENTER]    PRONTO"),X+300,Y+254,17,Amber,.5f);
+        Button(6,X+159,Y+237,282,54);
+        return;
+    }
     if (Soldier->ShowingMap())
     {
         Box(X-536,Y-310,1072,620,FLinearColor(.006f,.009f,.011f,.96f));
@@ -149,9 +195,10 @@ void AHFHUD::DrawHUD()
         Label(TEXT("Roda do mouse ao mirar  ajustar zoom da HF-07 e da HF-12"),X-345,Y+148,16,Paper);
         Label(TEXT("G  arma      V  mira      B  silenciador      H  explorar a vila"),X-345,Y+175,16,Paper);
         Label(TEXT("C  chuva      L  clima e horário      F  reiniciar      Enter  avançar"),X-345,Y+202,16,Paper);
+        Label(TEXT("I  equipamento no arsenal     Q  faca     X  kit médico na arena"),X-345,Y+226,16,Paper);
         Label(Soldier->CanSave() ? TEXT("Medalhas e recordes ficam salvos neste dispositivo.") :
             TEXT("Falha ao salvar. O progresso atual só está disponível nesta sessão."),
-            X-345,Y+238,15,Soldier->CanSave()?Amber:Warning);
+            X-345,Y+257,15,Soldier->CanSave()?Amber:Warning);
         return;
     }
 
@@ -252,13 +299,23 @@ void AHFHUD::DrawHUD()
         Label(FString::Printf(TEXT("VIDA  %d"),Game.Health),290,105,15,Paper,1.f);
         Box(52,131,238,4,Faint);
         Box(52,131,2.38f*Game.Health,4,Game.Health<35 ? Warning : Amber);
+        const FLinearColor Shield(.31f,.77f,1.f);
+        Box(34,145,274,75,Panel);
+        Label((Game.Kit & 1) ? FString::Printf(TEXT("COLETE   %d / 50"),Game.Armor) :
+              FString(TEXT("SEM COLETE")),52,149,15,Shield);
+        Box(52,174,238,4,Faint);
+        Box(52,174,4.76f*Game.Armor,4,Shield);
+        Label((Game.Kit & 2) ? TEXT("[Q]  FACA") : TEXT("SEM FACA"),52,191,14,Paper);
+        Label((Game.Kit & 4) ? (Game.Meds ? TEXT("[X]  KIT   +40") : TEXT("KIT USADO")) :
+              TEXT("SEM KIT"),290,191,14,Game.Meds ? Amber : Paper,1.f);
     }
     if (!Game.Running || bWorkshop || bPlaza)
     {
         Box(X-383,Height-116,766,84,Panel);
         Label(Game.Stage==4 && Game.Weapon==1 ? TEXT("Troque de arma com G para ajustar o zoom.") :
             Mission[Game.Stage],X,Height-101,18,Amber,.5f);
-        Label(TEXT("M  mapa    G  arma    V  mira    B  silenciador    H  explorar    TAB  controles"),
+        Label(bBots ? TEXT("M  mapa    Q  faca    X  kit médico    TAB  controles") :
+            TEXT("M  mapa    G  arma    V  mira    B  silenciador    H  explorar    TAB  controles"),
             X,Height-67,15,Paper,.5f);
     }
     else Label(TEXT("[M]  Mapa     [TAB]  Controles"),36,Height-58,15,Paper);
@@ -268,7 +325,7 @@ void AHFHUD::DrawHUD()
         static const TCHAR* Hints[]={TEXT(""),TEXT("[E]   Abrir porta"),TEXT("[E]   Fechar porta"),
             TEXT("[ESPAÇO]   Pular"),TEXT("[E]   Escalar"),TEXT("[CTRL]   Deslizar")};
         if (Game.Prompt==6)
-            Strip(FString::Printf(TEXT("[E]   Equipar %s"),Weapons[Soldier->DisplayWeapon()]),Y+102);
+            Strip(FString::Printf(TEXT("[E]   Equipar %s e abrir arsenal"),Weapons[Soldier->DisplayWeapon()]),Y+102);
         else if (Game.Prompt>0 && Game.Prompt<static_cast<int32>(UE_ARRAY_COUNT(Hints)))
             Strip(Hints[Game.Prompt],Y+102);
     }
@@ -300,6 +357,13 @@ void AHFHUD::DrawHUD()
             Label(FString::Printf(TEXT("%.2f m"),Game.Drop(D)),219,Top,15,Paper);
         }
         Label(Game.Optic ? TEXT("Mira avançada") : TEXT("[V]  Mira avançada"),36,246,15,Amber);
+    }
+    if (Game.Heal>0.f)
+    {
+        Label(TEXT("USANDO KIT MÉDICO"),X,Y+62,14,Paper,.5f);
+        Box(X-60,Y+85,120,3,Shadow);
+        Box(X-60,Y+85,120*(1.f-Game.Heal/FHFTraining::HealDuration),3,Amber);
+        return;
     }
     if (Game.ReloadLeft>0.f || Game.AttachmentLeft>0.f)
     {
@@ -343,6 +407,12 @@ void AHFHUD::NotifyHitBoxClick(FName BoxName)
 {
     Super::NotifyHitBoxClick(BoxName);
     const FString Name=BoxName.ToString();
+    if (Name.StartsWith(TEXT("Pick")))
+    {
+        if (auto* Soldier=Cast<AHFCharacter>(GetOwningPawn()))
+            if (Soldier->ShowingGear()) Soldier->Pick(FCString::Atoi(*Name.Mid(4)));
+        return;
+    }
     if (!Name.StartsWith(TEXT("Zone")) && !Name.StartsWith(TEXT("List"))) return;
     if (auto* Soldier=Cast<AHFCharacter>(GetOwningPawn())) Soldier->Visit(FCString::Atoi(*Name.Mid(4)));
 }

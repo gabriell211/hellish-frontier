@@ -2,10 +2,24 @@
 
 ![Combate no pátio do arsenal](Docs/Combate.png)
 
-**Circuito de treinamento para um jogador · versão 0.4.0**
+**Circuito de treinamento para um jogador · versão 0.5.0**
 [Jogar no navegador](https://hellish-frontier.vercel.app/) · [Ver a praça](Docs/Praca.png) · [Ver a bancada](Docs/Bancada.png)
 
 Você começa no arsenal. Escolha uma arma no menu ou aproxime-se da bancada à esquerda e pressione **E**. Teste a arma nas três placas à direita. Para entrar em combate, siga em frente pelo portão **Arena**. Saia pelos fundos da oficina para chegar à praça e explorar as demais provas. Abra o mapa com **M** para conferir sua posição ou ir direto a um setor.
+
+## Equipamento de combate
+
+![Seleção de arma, colete, faca e kit médico](Docs/Equipamento.jpg)
+
+Selecione os itens junto da arma no menu web ou pressione **I** no arsenal. Também dá para usar **E** na bancada. Cada escolha fica salva no navegador ou no perfil local da Unreal. Os três itens vêm equipados na primeira partida.
+
+| Item | Comando | Efeito |
+| --- | --- | --- |
+| Colete | Automático | Absorve até 50 pontos de dano antes de perder vida. O escudo mostra o saldo. |
+| Faca | Q | Golpe a até 2,1 m. Mire no robô ou em uma placa de prática da oficina. |
+| Kit médico | X | Recupera até 40 de vida em 1,2 s. Uma dose por tentativa na arena. |
+
+No celular, toque na faca ou na cruz. Com a vida cheia o kit não é consumido.
 
 [Danos na caminhonete e nas paredes](Docs/Danos-na-vila.mp4?raw=1) · [Chuva e tiros na vila](Docs/Chuva-e-impactos.mp4?raw=1) · [Recarga e silenciador](Docs/Recarga-e-silenciador.mp4?raw=1) · [Vídeo do circuito](Docs/Circuito-Serra.mp4?raw=1) · [Passos e disparos](Docs/Passos-e-disparos.mp3?raw=1) · [Poças de chuva](Docs/Chuva-na-Serra.mp4?raw=1) · [Café](Docs/Cafe.png) · [Livraria](Docs/Leitura.png) · [Robô em combate](Docs/Rajada.png) · [Arsenal](Docs/Bancada.png)
 
@@ -39,6 +53,9 @@ A cronometragem começa na entrada a pé ou, ao acessar uma prova por atalho, co
 | W A S D e mouse | Andar e olhar |
 | Shift, Espaço, Ctrl | Correr, saltar e deslizar |
 | E | Escolher arma na bancada, abrir ou fechar a porta, escalar na pista |
+| I | Abrir ou fechar a bancada no arsenal |
+| Z, N, J | Equipar ou retirar colete, faca e kit médico no arsenal |
+| Q, X | Atacar com a faca ou usar o kit médico |
 | M | Abrir o mapa e escolher um destino |
 | Botões esquerdo e direito | Disparar e mirar |
 | Roda do mouse com o botão direito pressionado | Aumentar ou diminuir o zoom nos rifles |
@@ -98,9 +115,9 @@ O projeto C++ para Windows inclui as malhas, os materiais de origem, os efeitos 
 
 O importador separa a carroceria, oito peças de vidro e 21 formas do pneu, do cheio ao vazio. A cada disparo, a versão nativa atualiza a colisão da peça atingida. As novas malhas usam o prefixo `SM_Pickup` e as marcas de parede usam `M_HFCrater`.
 
-Os modelos articulados usam os pacotes `SM_Body07/09/12`, `SM_Mag07/09/12`, `SM_Grip`, `SM_Support` e `SM_Silencer_Threaded`. O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.4 usa as malhas novas com sufixo _Linked, as armas montadas SM_MountedBody07/09/12, SM_Arena e SM_Plaza na mesma pasta V03. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
+O arsenal usa os modelos `SM_Vest`, `SM_Knife`, `SM_KnifeHand` e `SM_Medkit`. Os modelos articulados usam os pacotes `SM_Body07/09/12`, `SM_Mag07/09/12`, `SM_Grip`, `SM_Support` e `SM_Silencer_Threaded`. O editor cria `SM_Hills_Panorama` e `M_Vista_Panorama` para o horizonte e preserva o par de arquivos original. A versão 0.4 usa as malhas novas com sufixo _Linked, as armas montadas SM_MountedBody07/09/12, SM_Arena e SM_Plaza na mesma pasta V03. A importação conserva os arquivos nativos existentes. Depois de alterar a arte de origem, feche o editor e mova a pasta gerada `Content/Serra/V03` para uma cópia de segurança fora do projeto antes de reabrir. Guarde eventuais edições manuais. Faça a primeira importação no editor antes de empacotar o jogo.
 
-**Estado da versão 0.4** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
+**Estado da versão 0.5** — O editor da Unreal não estava disponível no ambiente de testes. A compilação dos módulos da engine, a importação de arquivos .uasset e o desempenho no Windows ainda precisam de validação. Esta distribuição contém o projeto-fonte.
 
 ## Prévia jogável no navegador
 

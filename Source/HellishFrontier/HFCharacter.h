@@ -29,6 +29,8 @@ public:
     bool CanSave() const { return bSaved; }
     bool ShowingHelp() const { return bHelp; }
     bool ShowingMap() const { return bMap; }
+    bool ShowingGear() const { return bGear; }
+    void Pick(int32 Slot);
     int32 DisplayWeapon() const;
     void Visit(int32 Sector);
 
@@ -49,6 +51,14 @@ private:
     TObjectPtr<UStaticMeshComponent> Grip;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UStaticMeshComponent> Suppressor;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> Blade;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> MedicalGrip;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TObjectPtr<UStaticMeshComponent> GearBackdrop;
+    UPROPERTY(VisibleAnywhere, Category="Frontier")
+    TArray<TObjectPtr<UStaticMeshComponent>> Gear;
     UPROPERTY(VisibleAnywhere, Category="Frontier")
     TObjectPtr<UPointLightComponent> Flash;
     UPROPERTY(Transient)
@@ -77,11 +87,23 @@ private:
     bool bFinalized = false;
     bool bHelp = false;
     bool bMap = false;
+    bool bGear = false;
+    bool Busy() const { return Session.Heal>0.f || Session.Slash>0.f; }
+    void StartKnife();
+    void StartHeal();
+    void StrikeKnife();
+    void ToggleGear();
+    void ToggleVest() { Pick(3); }
+    void ToggleKnife() { Pick(4); }
+    void ToggleMedkit() { Pick(5); }
+    void PresentGear();
+    void AnimateGear(FVector& Offset);
 
     void BeginStage(int32 Stage, bool bTour=false);
     void AnnounceStage();
     void FinishStage();
     void ToggleMap();
+    void OpenPanel(bool bEquipment);
     void CloseMap();
     void SaveProgress();
     void PlayVoice(HFAudio::ECue Cue);
@@ -97,7 +119,7 @@ private:
     void StartJump() { if (!bHelp) Session.Jump(); }
     void StartSprint() { bWantsSprint=!bHelp; }
     void EndSprint() { bWantsSprint=false; }
-    void StartAim() { bWantsAim=!bHelp && Session.Stage!=3; }
+    void StartAim() { bWantsAim=!bHelp && !Busy() && Session.Stage!=3; }
     void EndAim() { bWantsAim=false; }
     void ZoomIn() { ChangeZoom(1); }
     void ZoomOut() { ChangeZoom(-1); }

@@ -213,8 +213,101 @@ static void TestCombat()
     assert(Events[1]>Events[0] && Events[0]>Events[2]);
 }
 
+static void TestKit()
+{
+    FHFTraining T;
+    assert(!T.Knife() && !T.StartHeal());
+    assert(!T.SetKit(-1) && !T.SetKit(8));
+    for (int Mask=0;Mask<=7;++Mask)
+    {
+        T.Begin(6);
+        assert(T.SetKit(Mask));
+        assert(T.Kit==Mask && T.Armor==((Mask&1)?50:0) && T.Meds==((Mask&4)?1:0));
+        assert(T.Knife()==bool(Mask&2));
+    }
+
+    // Reusable armory plate. Close combat never changes gun accuracy or ammo.
+    T.Begin(6);
+    assert(T.Kit==7 && T.Armor==50 && T.Meds==1);
+    Walk(T,4,0,1);Walk(T,2.25f,1,0);
+    assert(T.Fire());T.Hit(0);
+    assert(!T.Knife());
+    T.Move(.15f,0,0,0,false);
+    assert(T.Fire());
+    T.Move(.15f,0,0,0,false);
+    assert(T.Accuracy()==50 && T.Rounds==10);
+    assert(T.Knife() && !T.Fire() && !T.Knife() && !T.SetKit(0));
+    T.Equip(2,1,true);T.ToggleSuppressor();T.Reload();
+    assert(T.Weapon==0 && !T.AttachmentLeft && !T.ReloadLeft);
+    T.Move(.19f,0,0,0,false);
+    assert(!T.Strike && !T.Stab(0,1.4f));
+    T.Move(.01f,0,0,0,false);
+    assert(T.Strike && T.Stab(0,1.4f) && !T.Strike && !T.Stab(0,1.4f));
+    assert(T.Hits==2 && T.Target(0).Alive && T.Accuracy()==50 && T.Shots==2 && T.Rounds==10);
+    T.Move(.35f,0,0,0,false);
+    assert(!T.Slash && T.Knife());
+    T.Move(.24f,0,0,0,false);
+    assert(T.Strike && !T.Stab(0,2.11f) && !T.Stab(0,1.f));
+    T.Move(.35f,0,0,0,false);
+    assert(T.Knife());
+    T.Move(.21f,0,0,0,false);
+    assert(T.Strike && !T.Stab(-1,.33f)); // first contact is cover
+    T.Move(.4f,0,0,0,false);
+    assert(T.Hits==2 && T.Knife());
+    T.Move(.20f,0,0,0,false);
+    assert(T.Strike);
+    T.Move(.01f,0,0,0,false);
+    assert(!T.Strike && !T.Stab(0,.3f));
+    T.Move(.5f,0,0,0,false);
+    T.Reload();assert(!T.Knife());
+    T.Begin(3);assert(!T.Knife());
+    T.Begin(0);T.Exploring=true;assert(!T.Knife());
+
+    // Armor absorbs the first 50 points across hits. Blocked shots count
+    // for neither armor nor health. The remaining damage carries through.
+    T.Begin(5);assert(T.SetKit(7) && !T.StartHeal());
+    auto Damage=[&](int Amount,bool Clear=true)
+    {
+        T.EnemyCount=1;
+        T.EnemyShots[0]={0,0,Amount,0,11,1.4f,0,0,1.35f,true,false};
+        Resolve(T,Clear);
+    };
+    Damage(36,false);assert(T.Armor==50 && T.Health==100);
+    Damage(36);assert(T.Armor==14 && T.Health==100 && !T.StartHeal());
+    Damage(36);assert(T.Armor==0 && T.Health==78 && !T.SetKit(7));
+    assert(T.StartHeal() && !T.Meds && !T.Fire() && !T.Knife() && !T.StartHeal());
+    T.ToggleSuppressor();T.Equip(1,1,false);
+    assert(T.Weapon==0 && !T.AttachmentLeft);
+    T.Move(.60f,0,0,0,false);
+    assert(T.Health==78 && T.Heal>0);
+    T.Move(.60f,0,0,0,false);
+    assert(!T.Heal && T.Health==100 && !T.Meds && !T.Armor);
+    Damage(11);assert(!T.StartHeal() && T.Health==89);
+    Walk(T,1,0,-1);
+    assert(T.Stage==6 && T.Kit==7 && T.Armor==50 && T.Meds==1 && T.Health==100);
+    assert(T.SetKit(6) && !T.Armor);
+    Walk(T,2,0,1);
+    assert(T.Stage==5 && !T.SetKit(7) && T.Kit==6);
+    Damage(58);assert(T.Health==42);
+    assert(T.StartHeal());
+    T.Move(.6f,0,0,0,false);T.Move(.6f,0,0,0,false);
+    assert(T.Health==82 && T.Meds==0 && !T.Heal);
+    T.Begin(5);assert(T.Health==100 && !T.Armor && T.Meds==1);
+    T.Move(.02f,0,0,0,false);assert(!T.SetKit(7));
+    Damage(67);assert(T.StartHeal());
+    Damage(70);assert(!T.Heal && T.Status==2 && !T.Health);
+    T.Begin(5);assert(T.Kit==6 && T.Meds==1);
+    // The player's aim trace reaches the robot's hull at close distance.
+    T.X=-2;T.Y=9.7f;
+    assert(T.Knife());
+    T.Move(.26f,0,0,0,false);
+    assert(T.Stab(0,1.4f) && T.Hits==1 && !T.Target(0).Alive);
+    assert(!T.Shots && T.Rounds==T.Capacity() && !T.Accuracy());
+}
+
 int main()
 {
+    TestKit();
     TestCampus();
     TestCombat();
     TestZoom();
@@ -273,5 +366,5 @@ int main()
     assert(T.Rounds==6 && T.Zoom()>5 && T.Fire());
     T.Hit(2);assert(T.Hits==1 && T.Target(2).Alive && !T.Status);
     T.Begin(4);assert(T.Drop(100)>T.Drop(40) && T.Drift(100)>0);
-    std::puts("OK: campus routes, six stages, doors, obstacles, three enemy weapons, cover, reloads and trajectory.");
+    std::puts("OK: vest, knife, first aid, campus routes, six stages, doors, obstacles, three enemy weapons, cover, reloads and trajectory.");
 }

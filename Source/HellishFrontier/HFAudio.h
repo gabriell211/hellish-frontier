@@ -17,7 +17,7 @@ namespace HFAudio
         StepWood1, StepWood2, StepDirt1, StepDirt2, Slide,
         ImpactStone, ImpactMetal, ImpactGlass, ImpactWood, ImpactLeaf,
         ImpactEarth, ImpactRubber, ImpactCloth, ImpactWater, RainEaves, RainLeaves,
-        TireLeak, GlassBreak, Count
+        TireLeak, GlassBreak, KnifeSwing, Medkit, ArmorHit, Count
     };
 
     void Preload();

@@ -19,6 +19,7 @@ folders={name:'Meshes' for name in scene['meshes']}
 for folder, file, required in [
     ('Campus','areas.json',{'Door','Range','Course','Urban','Plaza','Arena'}),
     ('Armory','arms.json',{'SMG','Silencer','Marksman','Workshop','Bot','Grip','Support',
+        'Vest','Knife','KnifeHand','Medkit',
         *(prefix+code for prefix in ('Body','Mag') for code in ('07','09','12'))})
 ]:
     package=json.loads((field/folder/file).read_text())
@@ -105,7 +106,7 @@ for i in range(7):
 for code in ('07','09','12'):
     assert png('HF'+code)==(576,210,8,6)
 sounds={'Shot','Hit','ThreadOn','ThreadOff','Reload07','Reload09','Reload12','Clear','Final','Retry','Thunder','Shot07','Shot09','Shot12','Slide',
-        'RainEaves','RainLeaves','TireLeak','GlassBreak',
+        'RainEaves','RainLeaves','TireLeak','GlassBreak','ArmorHit','KnifeSwing','Medkit',
         *('Impact'+kind for kind in ('Stone','Metal','Glass','Wood','Leaf','Earth','Rubber','Cloth','Water')),
         *(f'Brief{i}' for i in range(7)),
         *(f'Step{floor}{i}' for floor in ('Wet','Dirt','Wood','Stone') for i in (1,2))}

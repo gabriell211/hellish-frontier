@@ -20,6 +20,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -85,6 +86,12 @@ AHFCharacter::AHFCharacter()
     Support=ViewPart(TEXT("Support"),Carbine);
     Grip=ViewPart(TEXT("Grip"),Carbine);
     Suppressor=ViewPart(TEXT("Suppressor"),Carbine);
+    Blade=ViewPart(TEXT("Blade"),Camera);
+    MedicalGrip=ViewPart(TEXT("MedicalGrip"),Camera);
+    GearBackdrop=ViewPart(TEXT("GearBackdrop"),Camera);
+    Gear.Add(ViewPart(TEXT("Vest"),Camera));
+    Gear.Add(ViewPart(TEXT("Knife"),Camera));
+    Gear.Add(ViewPart(TEXT("Medkit"),Camera));
 
     Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
     Flash->SetupAttachment(Carbine);
@@ -107,11 +114,22 @@ void AHFCharacter::BeginPlay()
     Suppressor->SetStaticMesh(LoadGun(TEXT("Silencer_Threaded")));
     Support->SetStaticMesh(LoadGun(TEXT("Support")));
     Grip->SetStaticMesh(LoadGun(TEXT("Grip")));
+    MedicalGrip->SetStaticMesh(Grip->GetStaticMesh());
+    Blade->SetStaticMesh(LoadGun(TEXT("KnifeHand")));
+    GearBackdrop->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+    GearBackdrop->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Serra/V03/M_Ferro.M_Ferro")));
+    GearBackdrop->SetRelativeTransform(FTransform(FQuat::Identity,FVector(41,0,0),FVector(.01,1.6,1.6)));
+    GearBackdrop->SetVisibility(false);
+    Gear[0]->SetStaticMesh(LoadGun(TEXT("Vest")));
+    Gear[1]->SetStaticMesh(LoadGun(TEXT("Knife")));
+    Gear[2]->SetStaticMesh(LoadGun(TEXT("Medkit")));
+    for (auto& Part:Gear) Part->SetVisibility(false);
     if (UGameplayStatics::DoesSaveGameExist(CareerSlot,0))
         Career = Cast<UHFCareer>(UGameplayStatics::LoadGameFromSlot(CareerSlot,0));
     if (!Career) Career = NewObject<UHFCareer>(this);
     Career->Initialize();
     Session.Equip(Career->Gun,Career->Optic,Career->bSuppressor);
+    Session.SetKit(Career->Kit);
     BeginStage(FHFTraining::Arsenal);
 }
 
@@ -143,6 +161,12 @@ void AHFCharacter::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction("HFRobots", IE_Pressed, this, &AHFCharacter::Robots);
     Input->BindAction("HFWorkshop", IE_Pressed, this, &AHFCharacter::Workshop);
     Input->BindKey(EKeys::M,IE_Pressed,this,&AHFCharacter::ToggleMap);
+    Input->BindKey(EKeys::I,IE_Pressed,this,&AHFCharacter::ToggleGear);
+    Input->BindKey(EKeys::Z,IE_Pressed,this,&AHFCharacter::ToggleVest);
+    Input->BindKey(EKeys::N,IE_Pressed,this,&AHFCharacter::ToggleKnife);
+    Input->BindKey(EKeys::J,IE_Pressed,this,&AHFCharacter::ToggleMedkit);
+    Input->BindKey(EKeys::Q,IE_Pressed,this,&AHFCharacter::StartKnife);
+    Input->BindKey(EKeys::X,IE_Pressed,this,&AHFCharacter::StartHeal);
     Input->BindKey(EKeys::Eight,IE_Pressed,this,&AHFCharacter::Plaza);
     Input->BindAction("HFNext", IE_Pressed, this, &AHFCharacter::NextStage);
     Input->BindAction("HFWeather", IE_Pressed, this, &AHFCharacter::NextLight);
@@ -165,6 +189,7 @@ void AHFCharacter::SaveProgress()
     Career->Gun=Session.Weapon;
     Career->Optic=Session.Optic;
     Career->bSuppressor=Session.Suppressed;
+    Career->Kit=Session.Kit;
     bSaved=UGameplayStatics::SaveGameToSlot(Career,CareerSlot,0);
 }
 
@@ -207,8 +232,19 @@ void AHFCharacter::Visit(int32 Sector)
 
 void AHFCharacter::CloseMap()
 {
-    if (!bMap) return;
+    if (!bMap && !bGear) return;
     bMap=bHelp=false;
+    if (bGear)
+    {
+        bGear=false;
+        GearBackdrop->SetVisibility(false);
+        for (auto& Part:Gear)
+        {
+            Part->SetVisibility(false);
+            Part->SetRelativeTransform(FTransform::Identity);
+        }
+        SyncLoadout();
+    }
     if (HandlingSound.IsValid()) HandlingSound->SetPaused(false);
     if (auto* PC=Cast<APlayerController>(GetController()))
     {
@@ -220,9 +256,25 @@ void AHFCharacter::CloseMap()
 
 void AHFCharacter::ToggleMap()
 {
-    if (bMap) { CloseMap();return; }
+    if (bMap || bGear) { CloseMap();return; }
+    OpenPanel(false);
+}
+
+void AHFCharacter::ToggleGear()
+{
+    if (bGear) { CloseMap();return; }
+    if (bHelp || Session.Stage!=FHFTraining::Arsenal || Session.Status || Busy() ||
+        Session.AttachmentLeft || Session.ReloadLeft) return;
+    OpenPanel(true);
+    SyncLoadout();
+    PresentGear();
+}
+
+void AHFCharacter::OpenPanel(bool bEquipment)
+{
     if (!bHelp) ShowHelp();
-    bMap=true;
+    bMap=!bEquipment;
+    bGear=bEquipment;
     if (auto* PC=Cast<APlayerController>(GetController()))
     {
         PC->bShowMouseCursor=true;
@@ -233,7 +285,7 @@ void AHFCharacter::ToggleMap()
 
 void AHFCharacter::ShowHelp()
 {
-    if (bMap) { CloseMap();return; }
+    if (bMap || bGear) { CloseMap();return; }
     bHelp=!bHelp;
     if (HandlingSound.IsValid()) HandlingSound->SetPaused(bHelp);
     if (!bHelp) return;
@@ -269,7 +321,8 @@ void AHFCharacter::FinishStage()
 
 void AHFCharacter::NextStage()
 {
-    if (Session.Status==1) BeginStage(Session.Stage+1);
+    if (bGear) CloseMap();
+    else if (Session.Status==1) BeginStage(Session.Stage+1);
 }
 
 void AHFCharacter::NextLight()
@@ -307,8 +360,139 @@ int32 AHFCharacter::DisplayWeapon() const
 void AHFCharacter::UseDoor()
 {
     if (bHelp) return;
-    if (Session.Stage==FHFTraining::Arsenal && Session.Prompt==6) SelectWeapon(DisplayWeapon());
+    if (Session.Stage==FHFTraining::Arsenal && Session.Prompt==6)
+    {
+        SelectWeapon(DisplayWeapon());
+        ToggleGear();
+    }
     else Session.Use();
+}
+
+void AHFCharacter::Pick(int32 Slot)
+{
+    if (Session.Stage!=FHFTraining::Arsenal || bMap || Session.Status || Busy() ||
+        Session.AttachmentLeft || Session.ReloadLeft) return;
+    if (Slot==6 && bGear) CloseMap();
+    else if (Slot>=0 && Slot<3 && bGear) SelectWeapon(Slot);
+    else if (Slot>=3 && Slot<6 && Session.SetKit(Session.Kit^(1<<(Slot-3))))
+    {
+        SaveProgress();
+        const TCHAR* Items[]={TEXT("Colete"),TEXT("Faca"),TEXT("Kit médico")};
+        Feedback=FString::Printf(TEXT("%s   /   %s"),Items[Slot-3],
+            (Session.Kit & (1<<(Slot-3))) ? TEXT("Em uso") : TEXT("Na bancada"));
+        CaptionTime=1.f;
+    }
+}
+
+void AHFCharacter::PresentGear()
+{
+    int32 W=0,H=0;
+    if (auto* PC=Cast<APlayerController>(GetController())) PC->GetViewportSize(W,H);
+    if (W<=0 || H<=0) return;
+
+    Camera->SetFieldOfView(88.f);
+    GearBackdrop->SetVisibility(true);
+    // Camera-space models fit the 300-unit columns in the arsenal HUD.
+    constexpr float Depth=29.f;
+    const float ScaleUI=FMath::Min(W/1280.f,H/720.f);
+    const float Unit=2.f*Depth*FMath::Tan(FMath::DegreesToRadians(44.f))*ScaleUI/W;
+    for (int32 I=0;I<Gear.Num();++I)
+    {
+        UStaticMeshComponent* Part=Gear[I];
+        if (!Part->GetStaticMesh()) continue;
+        const auto Bounds=Part->GetStaticMesh()->GetBounds();
+        const double Radius=FMath::Max(Bounds.BoxExtent.Y,Bounds.BoxExtent.Z);
+        if (Radius<=0.) continue;
+        const double Size=Unit*(I==1 ? 100. : 75.)/Radius;
+        const FQuat Orientation=FRotator(0,-9,I==1 ? 16 : 0).Quaternion();
+        const FVector Center(Depth,(I-1)*300.f*Unit,-28.f*Unit);
+        const FVector Base=Center-Orientation.RotateVector(Bounds.Origin)*Size;
+        Part->SetRelativeTransform(FTransform(Orientation,Base,FVector(Size)));
+        Part->SetVisibility(true);
+    }
+}
+
+void AHFCharacter::StartKnife()
+{
+    if (bHelp || Session.Status || Session.Exploring || Session.Stage==3) return;
+    if (!(Session.Kit & 2))
+    {
+        Feedback=TEXT("Equipe a faca no arsenal.");
+        CaptionTime=1.4f;
+        return;
+    }
+    if (!Session.Knife()) return;
+    bWantsAim=bTrigger=false;
+    FlashLeft=0.f;
+    StopHandlingSound();
+    HandlingSound=HFAudio::Play(this,HFAudio::ECue::KnifeSwing);
+}
+
+void AHFCharacter::StartHeal()
+{
+    if (bHelp || Session.Status || Session.Exploring || Busy()) return;
+    if (!Session.StartHeal())
+    {
+        if (!(Session.Kit & 4)) Feedback=TEXT("Equipe o kit médico no arsenal.");
+        else if (Session.Stage!=FHFTraining::Arena) Feedback=TEXT("O kit médico é usado na arena.");
+        else if (!Session.Meds) Feedback=TEXT("Você já usou o kit nesta partida.");
+        else if (Session.Health>=100) Feedback=TEXT("Sua vida está completa.");
+        else return;
+        CaptionTime=1.4f;
+        return;
+    }
+    bWantsAim=bTrigger=false;
+    FlashLeft=0.f;
+    StopHandlingSound();
+    HandlingSound=HFAudio::Play(this,HFAudio::ECue::Medkit);
+}
+
+void AHFCharacter::StrikeKnife()
+{
+    auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>();
+    if (!Mode) return;
+    const FVector Eye=Camera->GetComponentLocation();
+    const FVector End=Eye+GetControlRotation().Vector()*(100.f*FHFTraining::KnifeReach);
+    FHitResult Trace;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(HFKnife),true,this);
+    // A wall or a crate can stop a swing. Never search behind the first hit.
+    if (!GetWorld()->LineTraceSingleByChannel(Trace,Eye,End,ECC_Visibility,Query)) return;
+    const int32 Index=Mode->TargetIndex(Trace.GetActor());
+    if (Index==INDEX_NONE || !Session.Stab(Index,Trace.Distance*.01f)) return;
+    if (auto* Effects=Mode->GetImpacts()) Effects->Strike(Trace,true,false);
+    HFAudio::Play(this,HFAudio::ECue::Hit);
+    Mode->Sync(Session);
+}
+
+void AHFCharacter::AnimateGear(FVector& Offset)
+{
+    const bool bCut=Session.Slash>0.f && !Session.Status;
+    const bool bTreat=Session.Heal>0.f && !Session.Status;
+    Blade->SetVisibility(bCut);
+    Gear[2]->SetVisibility(bTreat);
+    MedicalGrip->SetVisibility(bTreat);
+    if (!bCut && !bTreat) return;
+    const float T=1.f-(bCut ? Session.Slash/FHFTraining::KnifeDuration :
+                                Session.Heal/FHFTraining::HealDuration);
+    const float Raise=FMath::SmoothStep(0.f,.21f,T)-FMath::SmoothStep(.73f,1.f,T);
+    Offset.Z-=68.f*Raise;
+    if (bCut)
+    {
+        // Cross the reticle at the contact frame, then recover below it.
+        const float Arc=FMath::SmoothStep(.18f,.55f,T);
+        const FVector Rest(39.7,15.5,-12.6);
+        const FVector Wrist=Rest+FVector(13.f*FMath::Sin(UE_PI*Arc),18.f-31.f*Arc,
+                                        8.f-11.f*Arc-48.f*(1.f-Raise));
+        PivotPart(Blade,Rest,Wrist,FRotator(0,32.f-64.f*Arc,16.f-32.f*Arc).Quaternion());
+    }
+    else
+    {
+        const float Turn=FMath::SmoothStep(.28f,.52f,T)-FMath::SmoothStep(.55f,.73f,T);
+        const FVector Palm(37,-4,-9-39.f*(1.f-Raise)+2.f*Turn);
+        const FQuat Pose=FRotator(8+11.f*Turn,12,-13.f+8.f*Turn).Quaternion();
+        Gear[2]->SetRelativeLocationAndRotation(Palm,Pose);
+        PivotPart(MedicalGrip,MagCenters[0],Palm+Pose.RotateVector(FVector(0,-7,-4)),Pose);
+    }
 }
 
 void AHFCharacter::NextWeapon()
@@ -318,7 +502,7 @@ void AHFCharacter::NextWeapon()
 
 void AHFCharacter::SelectWeapon(int32 Index)
 {
-    if (bMap || Session.Status || Session.AttachmentLeft) return;
+    if (bMap || Busy() || Session.Status || Session.AttachmentLeft) return;
     if (Session.Weapon!=Index) StopHandlingSound();
     Session.Equip(Index,Session.Optic,Session.Suppressed);
     Feedback=GunLabel[Session.Weapon];
@@ -329,7 +513,7 @@ void AHFCharacter::SelectWeapon(int32 Index)
 
 void AHFCharacter::NextOptic()
 {
-    if (Session.Status || Session.AttachmentLeft) return;
+    if (Busy() || Session.Status || Session.AttachmentLeft) return;
     Session.Equip(Session.Weapon,1-Session.Optic,Session.Suppressed);
     if (!Session.ReloadLeft) StopHandlingSound();
     Feedback=Session.Optic ? TEXT("Mira avançada") : TEXT("Mira padrão");
@@ -339,7 +523,7 @@ void AHFCharacter::NextOptic()
 
 void AHFCharacter::ToggleSuppressor()
 {
-    if (Session.Status || Session.ReloadLeft || Session.AttachmentLeft) return;
+    if (Busy() || Session.Status || Session.ReloadLeft || Session.AttachmentLeft) return;
     if (bHelp)
     {
         Session.Equip(Session.Weapon,Session.Optic,!Session.Suppressed);
@@ -357,7 +541,7 @@ void AHFCharacter::ToggleSuppressor()
 
 void AHFCharacter::SyncLoadout()
 {
-    const bool bArmed=!Session.Exploring && Session.Stage!=3;
+    const bool bArmed=!bGear && !Session.Exploring && Session.Stage!=3;
     Carbine->SetStaticMesh(LoadGun(GunModel[Session.Weapon]));
     Magazine->SetStaticMesh(LoadGun(MagModel[Session.Weapon]));
     Carbine->SetVisibility(bArmed);
@@ -398,7 +582,7 @@ void AHFCharacter::Look(float Value)
 
 void AHFCharacter::ChangeZoom(int32 Delta)
 {
-    if (!bWantsAim || bHelp || Session.Exploring || Session.Stage==3 || Session.Status ||
+    if (!bWantsAim || Busy() || bHelp || Session.Exploring || Session.Stage==3 || Session.Status ||
         Session.ReloadLeft || Session.AttachmentLeft) return;
     Session.AdjustZoom(Delta);
     Feedback=Session.Weapon==1 ? TEXT("Mira fixa na HF-09") :
@@ -408,14 +592,14 @@ void AHFCharacter::ChangeZoom(int32 Delta)
 
 void AHFCharacter::StartFire()
 {
-    if (bHelp || Session.Exploring || Session.Stage==3 || Session.Status || Session.AttachmentLeft) return;
+    if (bHelp || Busy() || Session.Exploring || Session.Stage==3 || Session.Status || Session.AttachmentLeft) return;
     bTrigger=true;
     FireShot();
 }
 
 void AHFCharacter::BeginReload()
 {
-    if (bHelp || Session.ReloadLeft>0.f) return;
+    if (bHelp || Busy() || Session.ReloadLeft>0.f) return;
     Session.Reload();
     if (Session.ReloadLeft>0.f)
     {
@@ -543,10 +727,12 @@ void AHFCharacter::UpdateFootsteps(float Distance, bool bLanded)
 void AHFCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (bGear) { PresentGear();return; }
     if (!Career || bHelp) return;
     const float Yaw=FMath::DegreesToRadians(static_cast<float>(GetControlRotation().Yaw));
     const float Walk=bWantsAim ? .54f : 1.f;
     const bool bThreading=Session.AttachmentLeft>0.f;
+    const bool bTreating=Session.Heal>0.f;
     const int32 OldSector=Session.Stage;
     const bool bTour=Session.Exploring;
     const FVector Previous=HFCampus::Eye(Session);
@@ -554,6 +740,7 @@ void AHFCharacter::Tick(float DeltaSeconds)
     Session.Move(DeltaSeconds,StrafeAxis*Walk,ForwardAxis*Walk,Yaw,bWantsSprint && !bWantsAim);
     if (Session.Stage!=OldSector)
     {
+        if (bTreating) StopHandlingSound();
         // Walking between sectors must not reset damage, orientation,
         // ammunition, a magazine change or an attachment in progress.
         bImproved=bFinalized=false;
@@ -575,8 +762,13 @@ void AHFCharacter::Tick(float DeltaSeconds)
     SyncPosition();
     const float Distance=static_cast<float>((HFCampus::Eye(Session)-Previous).Size2D()*.01);
     UpdateFootsteps(Distance,OldZ>0.f && Session.Z<=0.f);
+    if (Session.Strike) StrikeKnife();
     if (Session.EnemyCount)
+    {
+        const int32 PreviousArmor=Session.Armor;
         if (auto* Mode=GetWorld()->GetAuthGameMode<AHFGameMode>()) Mode->ResolveEnemyShots(Session);
+        if (Session.Armor<PreviousArmor) HFAudio::Play(this,HFAudio::ECue::ArmorHit);
+    }
     FinishStage();
     FlashLeft-=DeltaSeconds;
     CaptionTime-=DeltaSeconds;
@@ -644,7 +836,7 @@ void AHFCharacter::AnimateWeapon(float DeltaSeconds)
     const bool bArmed=Session.Stage!=3 && !Session.Exploring;
     const bool bReload=bArmed && Session.ReloadLeft>0.f && !Session.Status;
     const bool bThread=bArmed && Session.AttachmentLeft>0.f && !Session.Status;
-    const bool bScoped=bWantsAim && !Session.Status && !bReload && !bThread && Session.Stage!=3;
+    const bool bScoped=bWantsAim && !Busy() && !Session.Status && !bReload && !bThread && Session.Stage!=3;
     AimAlpha=FMath::FInterpTo(AimAlpha,bScoped ? 1.f : 0.f,DeltaSeconds,17.f);
     CurrentZoom=FMath::FInterpTo(CurrentZoom,Session.Zoom(),DeltaSeconds,20.f);
     const float Hip=1.f-AimAlpha;
@@ -696,6 +888,7 @@ void AHFCharacter::AnimateWeapon(float DeltaSeconds)
         Suppressor->SetRelativeLocationAndRotation(FVector(Muzzles[Session.Weapon],0,-9.7),FRotator::ZeroRotator);
         Suppressor->SetVisibility(!Session.Exploring && Session.Stage!=3 && Session.Suppressed);
     }
+    AnimateGear(Offset);
     Carbine->SetRelativeLocationAndRotation(Offset,Rotation);
     const float Magnification=FMath::Lerp(1.f,CurrentZoom,AimAlpha);
     Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(

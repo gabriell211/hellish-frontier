@@ -31,7 +31,7 @@ async function unlock(){
   if(audio){await audio.resume();return}
   audio=new AudioContext();
   ambience=createRainSound(audio,clips);
-  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'TireLeak','GlassBreak','RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.slice(0,7).map((_,i)=>'Brief'+i)].map(async n=>{
+  await Promise.all([...gunshots,...movementClips,...reloadClips,...impactClips,'ArmorHit','KnifeSwing','Medkit','TireLeak','GlassBreak','RainEaves','RainLeaves','ThreadOn','ThreadOff','Shot','Hit','Thunder','Clear','Final','Retry',...stages.slice(0,7).map((_,i)=>'Brief'+i)].map(async n=>{
     const response=await fetch('/Content/AudioPCM/'+n+'.wav');
     clips[n]=await audio.decodeAudioData(await response.arrayBuffer());
   }));
@@ -117,7 +117,8 @@ async function setup(){
   let yaw=0,pitch=0,aim=0,step=0,bob=0,stickX=0,stickY=0,last=0;
   let p,session=0,zoom=1,wheel=0,lastWheel=0,previewFrame=0;
   let resumePanel=false,hitAngle=0;
-  const campus=makeCampus(travel,choose);
+  let notice='',noticeUntil=0,armorFlash=0;
+  const campus=makeCampus(travel,choose,toggleKit,world.portraits);
   const zoomLabel=()=>String(Math.round(p.zoom*100)/100).replace('.',',')+'×';
   const label=start.querySelector('span');
   const titles=[['HELLISH','FRONTIER'],['ALVOS','MÓVEIS'],['INCURSÃO','URBANA'],['PISTA DE','OBSTÁCULOS'],['TIRO DE','PRECISÃO'],['ARENA DE','COMBATE'],['HELLISH','FRONTIER'],['PRAÇA','CENTRAL']];
@@ -143,9 +144,11 @@ async function setup(){
     $('best').textContent=best?'★ '+metals[best.medal].toUpperCase()+'   /   '+best.score+' PTS   /   '+timer(best.seconds):'';
     $('settings').hidden=selected!==6&&!paused;
     for(const button of $('settings').querySelectorAll('button'))button.disabled=paused&&busy();
-    $('loadout').hidden=selected!==6;
+    $('settings').classList.toggle('complete',selected===6);
+    for(const id of ['loadout','kit','kitTitle','weaponTitle'])$(id).hidden=selected!==6;
     campus.update(p,yaw);
-    $('gun').textContent='G   '+guns[p.gun];
+    $('gun').textContent='G   '+(selected===6?guns[p.gun].split('•')[0]:guns[p.gun]);
+    $('gun').title='Trocar arma (G)';
     $('scope').textContent='V   '+(p.optic?'Óptica avançada':'Óptica padrão')+' • '+zoomLabel();
     $('suppress').textContent='B   Silenciador '+(p.quiet?'ligado':'desligado');
   }
@@ -173,7 +176,8 @@ async function setup(){
   function reset(i,tour=false){
     ++session;cancelAnimationFrame(previewFrame);stopImpacts();stopHandling();clearInput();gait.reset();
     $('continue').hidden=true;
-    selected=i;core.begin(i,+tour);core.equip(...book.gear);
+    selected=i;core.begin(i,+tour);core.equip(...book.gear);core.kit(book.kit);
+    noticeUntil=armorFlash=0;
     p=read();zoom=p.zoom;ended=paused=false;
     yaw=0;pitch=0;bob=step=aim=0;
     sector();
@@ -275,10 +279,33 @@ async function setup(){
   function choose(gun){
     if(busy())return;
     if(p.gun!==gun)equipment(0,gun);
-    if($('rack').open)closePanel();
   }
+  $('ready').onclick=closePanel;
+  function toggleKit(bit){
+    if(selected!==6||busy())return;
+    core.kit(p.kit^bit);
+    p=read();
+    book.setKit(p.kit);
+    noticeUntil=0;
+    deck();display();
+  }
+  function useTool(heal){
+    if(!active||busy()||p.tour||p.stage===3)return;
+    const equipped=p.kit&(heal?4:2);
+    if(!equipped||!(heal?core.heal():core.knife())){
+      notice=!equipped?(heal?'Kit médico fora da mochila':'Faca fora da mochila'):
+        !heal?'Aguarde um instante':p.stage!==5?'Use o kit na arena':
+        !p.meds?'Kit já usado':p.health>=100?'Vida cheia':'Aguarde um instante';
+      noticeUntil=performance.now()+1400;
+      return;
+    }
+    fire=scope=false;wheel=0;noticeUntil=0;
+    p=read();syncHandlingSound();display();
+  }
+  $('slash').onclick=()=>useTool(false);
+  $('heal').onclick=()=>useTool(true);
   $('map').onclick=$('fieldMap').onclick=()=>openPanel('atlas');
-  const busy=()=>!!(p.reload||p.attach);
+  const busy=()=>!!(p.reload||p.attach||p.slash||p.heal);
   const variable=()=>scope&&!p.tour&&p.stage!==3&&p.gun!==1&&!busy();
   function adjustZoom(delta){
     if(!active||!variable())return;
@@ -288,10 +315,11 @@ async function setup(){
   function syncHandlingSound(){
     if(!busy()){stopHandling();return}
     if(handlingSound||!active)return;
-    const clip=p.reload?reloadClips[p.gun]:p.quiet?'ThreadOff':'ThreadOn';
+    const clip=p.slash?'KnifeSwing':p.heal?'Medkit':p.reload?reloadClips[p.gun]:p.quiet?'ThreadOff':'ThreadOn';
     // Start on the matching frame, including when resuming after a pause.
     if(!clips[clip])return;
-    const offset=Math.max(0,clips[clip].duration-(p.reload||p.attach));
+    const elapsed=p.slash ? .55-p.slash : p.heal ? 1.2-p.heal : clips[clip].duration-(p.reload||p.attach);
+    const offset=Math.max(0,elapsed);
     handlingSound=sound(clip,p.reload?.62:.5,1,-.08,false,offset);
   }
   function handlePart(thread){
@@ -339,7 +367,24 @@ async function setup(){
     const course=p.stage===3, bots=p.stage===5, arsenal=p.stage===6, plaza=p.stage===7;
     $('bearing').hidden=!bots||p.damage<=0;
     if(bots&&p.damage>0)$('bearing').style.transform='translate(-50%,-50%) rotate('+(hitAngle-yaw)+'rad)';
-    const status=p.attach?(p.quiet?'detach':'attach'):p.reload?'reload':'';
+    const status=p.attach?(p.quiet?'detach':'attach'):p.reload?'reload':p.heal?'heal':p.slash?'slash':'';
+    const now=performance.now();
+    $('quickKit').hidden=course||!!p.tour||!p.kit;
+    $('armorRow').hidden=!(p.kit&1);
+    $('armorRow').classList.toggle('struck',now<armorFlash);
+    $('armorRow').classList.toggle('spent',p.armor===0);
+    $('armorRow').style.setProperty('--protection',p.armor*2+'%');
+    $('armorValue').textContent=pad(p.armor);
+    $('slash').hidden=!(p.kit&2);
+    $('heal').hidden=!(p.kit&4);
+    $('medCount').textContent=p.meds;
+    $('heal').classList.toggle('spent',!p.meds);
+    $('utility').hidden=!p.heal&&noticeUntil<=now;
+    if(!$('utility').hidden){
+      $('utility').firstElementChild.textContent=p.heal?'USANDO KIT MÉDICO':notice;
+      $('utility').lastElementChild.hidden=!p.heal;
+      $('utility').style.setProperty('--progress',(1-p.heal/1.2)*100+'%');
+    }
     if(hud.dataset.action!==status)hud.dataset.action=status;
     $('closer').hidden=$('farther').hidden=!variable();
     $('objective').textContent=bots?'ROBÔS':course?'PISTA':arsenal?'ACERTOS':'ALVOS';
@@ -370,13 +415,13 @@ async function setup(){
     if(bots&&core.threat()>=0)tip+=isTouch()?'\nDesvie ou deslize!':'\nNa mira do robô! Desvie ou deslize.';
     $('sectorInfo').classList.toggle('warning',bots&&core.threat()>=0);
     if(plaza)tip=wayfinding(p,yaw);
-    if(arsenal)tip=(isTouch()?'G  ·  Trocar arma':guns[p.gun]+'  ·  [G] Trocar')+'\n'+
+    if(arsenal)tip=(isTouch()?'G  ·  Trocar arma':'[I] Equipamento  ·  [G] Trocar arma')+'\n'+
       (Math.cos(yaw)>.25?'↑  Arena de combate  ·  '+Math.ceil(8-p.y)+' m':Math.cos(yaw)<-.25?'↑  Praça central  ·  '+Math.ceil(p.y+6)+' m':'Bancada à esquerda da entrada');
     if(bots&&p.hits>=p.goal)tip='Arena concluída   ·   Volte pelo arsenal';
     $('sectorInfo').textContent=tip;
     $('radio').innerHTML=!p.tour&&performance.now()<speakingUntil?'<b>INSTRUTOR</b>'+lines[p.stage]:'';
     $('handling').textContent=p.reload?'RECARREGANDO':p.attach?(p.quiet?'RETIRANDO SILENCIADOR':'ENROSCANDO SILENCIADOR'):'';
-    $('feedback').textContent=busy()?'':!p.rounds?'[R] RECARREGAR':tasks[p.prompt];
+    $('feedback').textContent=busy()||noticeUntil>now?'':!p.rounds?'[R] RECARREGAR':tasks[p.prompt];
     $('interact').textContent=bots?'DESLIZAR':['PULAR','ABRIR','FECHAR','PULAR','ESCALAR','DESLIZAR','ARMAS'][p.prompt];
   }
   function look(dx,dy){
@@ -419,8 +464,17 @@ async function setup(){
         }
       });
     }
+    if(next.strike&&!next.status){
+      const {index,distance}=world.strike(next,yaw,pitch);
+      if(core.stab(index,distance)){
+        sound('ImpactMetal',.6);sound('Hit',.45);
+      }
+      next=read();
+    }
+    if(!crossing&&next.armor<p.armor){armorFlash=t+330;sound('ArmorHit',.67)}
     p=next;
     if(crossing){
+      noticeUntil=armorFlash=0;
       ++session;
       sector();
       stopImpacts();
@@ -464,11 +518,16 @@ async function setup(){
   document.addEventListener('keydown',e=>{
     if(e.repeat||$('manual').open||e.altKey||e.metaKey)return;
     const key=e.code;
+    const slot=['KeyZ','KeyN','KeyJ'].indexOf(key);
+    if(slot!==-1&&selected===6&&!$('atlas').open){
+      toggleKit(1<<slot);return;
+    }
     if($('atlas').open||$('rack').open){
-      if(key==='KeyM'||key==='KeyE'||key==='Escape'){e.preventDefault();closePanel()}
+      if(key==='KeyM'||key==='Escape'||($('rack').open&&(key==='KeyI'||key==='KeyE'))){e.preventDefault();closePanel()}
       return;
     }
     if(key==='KeyM'){e.preventDefault();openPanel('atlas');return}
+    if(key==='KeyI'&&selected===6&&!busy()){openPanel('rack');return}
     if(key==='Tab'){e.preventDefault();stop();$('manual').showModal();return}
     if(key==='KeyC')$('rain').click();
     if(key==='KeyL')$('light').click();
@@ -490,6 +549,8 @@ async function setup(){
     if(key==='KeyE')use();
     if(key==='ControlLeft'||key==='ControlRight')core.slide();
     if(key==='KeyR')reload();
+    if(key==='KeyQ')useTool(false);
+    if(key==='KeyX')useTool(true);
     if(key==='KeyH'){begin(0,!p.tour);render()}
   });
   document.addEventListener('keyup',e=>keys.delete(e.code));

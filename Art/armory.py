@@ -5,6 +5,7 @@ python Art/armory.py --shade
 
 Pass -- --reload-parts to Blender and --reload-parts to the shading step
 to rebuild only first-person articulated pieces in an existing asset pack.
+Use --gear the same way to rebuild only the four equipment meshes.
 
 Materials, coordinate system and eight-float corner layout match Art/bake.py.
 Ambient occlusion is packed as uncompressed RGB8, like Art/occlusion.py.
@@ -22,6 +23,8 @@ sys.path.insert(0, str(here))
 field = here.parent / 'Field'
 out = field / 'Armory'
 palette = json.loads((field / 'scene.json').read_text())['materials']
+gear_only = '--gear' in sys.argv
+kit_names = {'Vest', 'Medkit', 'Knife', 'KnifeHand'}
 reload_only = '--reload-parts' in sys.argv
 single = 'Workshop' if '--workshop' in sys.argv else 'Bot' if '--bot' in sys.argv else None
 
@@ -81,7 +84,7 @@ def export_mesh(name, create):
 
 def build():
     import bpy
-    import novo_armas, novo_drone, novo_oficina, novo_reload
+    import novo_armas, novo_drone, novo_oficina, novo_reload, fieldkit
     out.mkdir(exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for key, values in palette.items():
@@ -92,8 +95,10 @@ def build():
               'Silencer':novo_armas.silencer, 'Bot':novo_drone.build,
               'Workshop':novo_oficina.build}
     models.update(novo_reload.models())
-    manifest = json.loads((out/'arms.json').read_text())['meshes'] if reload_only or single else {}
+    models.update(fieldkit.models())
+    manifest = json.loads((out/'arms.json').read_text())['meshes'] if reload_only or single or gear_only else {}
     for name,create in models.items():
+        if gear_only and name not in kit_names:continue
         if single and name!=single:continue
         if not reload_only or moving_piece(name):
             manifest[name] = export_mesh(name,create)
@@ -106,6 +111,7 @@ def shade():
     from occlusion import visibility
     from patina import edge_wear
     for name,spec in json.loads((out/'arms.json').read_text())['meshes'].items():
+        if gear_only and name not in kit_names:continue
         if single and name!=single:continue
         if reload_only and not moving_piece(name):
             continue

@@ -13,7 +13,22 @@ const mapY=(i,y)=>{
   return (mapBase[i]-mapHeights[i]*fraction)/3.8;
 };
 
-export function makeCampus(go,choose){
+export function makeCampus(go,choose,toggle,portraits){
+  const gear=[
+    ['Vest','Colete','50 de proteção','Absorve até 50 pontos de dano antes de perder vida.'],
+    ['Knife','Faca','Q  ·  2,1 m','Ataque de perto, sem gastar munição.'],
+    ['Medkit','Kit médico','X  ·  +40 de vida','Recupere até 40 pontos de vida uma vez por tentativa na arena.']
+  ];
+  const toggles=gear.map(([id,name,info,detail],index)=>['kit','rackKit'].map(group=>{
+    const b=document.createElement('button');
+    b.title=detail;
+    b.setAttribute('aria-label',name+'. '+detail);
+    b.innerHTML='<img alt=""><b>'+name+'</b><small>'+info+'</small><i></i>';
+    if(portraits?.[id])b.querySelector('img').src=portraits[id];
+    b.onclick=()=>toggle(1<<index);
+    $(group).append(b);
+    return b;
+  }));
   const pins=names.map((name,i)=>{
     const b=document.createElement('button');
     b.title=stages[i][1];
@@ -38,8 +53,20 @@ export function makeCampus(go,choose){
     return [button,mini];
   });
   function update(p,yaw){
+    let count=0;
+    const locked=!!(p.attach||p.reload||p.slash||p.heal);
+    for(const [i,pair] of toggles.entries()){
+      const equipped=!!(p.kit&(1<<i));
+      if(equipped)count++;
+      for(const b of pair){
+        b.disabled=locked;
+        b.setAttribute('aria-pressed',String(equipped));
+      }
+    }
+    $('kitCount').textContent=count+' / 3';
+    $('weaponName').textContent=guns[p.gun].split('•')[1].trim();
     for(const [i,set] of cards.entries())for(const button of set){
-      button.disabled=!!(p.attach||p.reload);
+      button.disabled=locked;
       button.setAttribute('aria-pressed',String(i===p.gun));
     }
     pins.forEach((button,i)=>button.setAttribute('aria-current',String(i===p.stage)));

@@ -34,8 +34,11 @@
     <div id="best"></div>
   </section>
   <div id="settings" hidden>
+    <div class="kitTitle" id="weaponTitle">ARMA PRINCIPAL <span id="weaponName"></span></div>
     <div id="loadout" role="group" aria-label="Selecione a arma para o combate"></div>
     <button id="gun"></button><button id="scope"></button><button id="suppress"></button>
+    <div id="kitTitle" class="kitTitle">EQUIPAMENTO <span id="kitCount"></span></div>
+    <div id="kit" class="kit" role="group" aria-label="Equipamentos de combate"></div>
   </div>
   <div id="deck">
     <div class="chapter"><div><b id="graduation">CIRCUITO DE TREINO</b> <em id="passed"></em></div>
@@ -59,6 +62,12 @@
   <div id="mission"></div>
   <div id="radio"></div>
   <div id="hurt"></div>
+  <div id="quickKit">
+    <div id="armorRow" title="Proteção do colete"><svg viewBox="0 0 24 24"><path d="M3 4L12 1 21 4V11Q21 18 12 23Q3 18 3 11Z"/></svg><b id="armorValue"></b><i></i></div>
+    <button id="slash" aria-label="Atacar com a faca"><kbd>Q</kbd><svg viewBox="0 0 24 24"><path d="M9 12 20 2h3l-2 7-8 6Zm-1-3 7 7-2 2-7-7Zm-2 4 4 4-6 6-4-4Z"/></svg><span>Faca</span></button>
+    <button id="heal" aria-label="Usar kit médico"><kbd>X</kbd><svg viewBox="0 0 24 24"><path d="M8 1h8v7h7v8h-7v7H8v-7H1V8h7Z"/></svg><span>Kit</span><b id="medCount"></b></button>
+  </div>
+  <div id="utility" hidden><span></span><i></i></div>
   <div id="bearing" hidden></div>
   <button id="fieldMap" aria-label="Abrir mapa">M</button>
 
@@ -103,10 +112,11 @@
   </div>
   <div class="legend"><span id="here"></span><span>Escolha um setor para ir direto</span></div>
 </dialog>
-<dialog id="rack" class="panel" aria-label="Armas da bancada">
-  <header><div><small>ARSENAL &nbsp; / &nbsp; BANCADA</small>ESCOLHA UMA ARMA</div><button aria-label="Fechar arsenal">×</button></header>
+<dialog id="rack" class="panel" aria-label="Armas e equipamentos da bancada">
+  <header><div><small>ARSENAL &nbsp; / &nbsp; BANCADA</small>SEU EQUIPAMENTO</div><button aria-label="Fechar arsenal">×</button></header>
   <div id="options"></div>
-  <div class="legend">Equipe a arma e siga pela saída da frente até a arena.</div>
+  <div class="kit" id="rackKit" role="group" aria-label="Equipamentos de combate"></div>
+  <div class="legend"><span>Toque nos itens para equipar ou retirar.</span><button id="ready">CONCLUIR &nbsp; »</button></div>
 </dialog>
 <dialog id="manual">
   <header>GUIA DO CAMPO <button id="close" aria-label="Fechar">×</button></header>
@@ -119,6 +129,8 @@
    <p><kbd>Espaço</kbd> Saltar <kbd>Ctrl</kbd> Deslizar</p>
    <p><kbd>E</kbd> Abrir uma porta ou escalar</p>
    <h2>Equipamento</h2>
+   <p><kbd>I</kbd> Equipamento no arsenal. Clique nos itens ou use <kbd>Z</kbd> para colete, <kbd>N</kbd> para faca e <kbd>J</kbd> para kit. As escolhas ficam salvas.</p>
+   <p>O colete protege contra até 50 pontos de dano. Use <kbd>Q</kbd> para atacar com a faca a até 2,1 m. Use <kbd>X</kbd> na arena para recuperar até 40 pontos de vida uma vez por tentativa.</p>
    <p>Botão esquerdo dispara. Segure o direito para mirar.</p>
    <p>Na HF-07 e na HF-12, use a roda do mouse enquanto mira para ajustar o zoom. No celular, toque em − ou +.</p>
    <p><kbd>G</kbd> Trocar arma <kbd>R</kbd> Recarregar</p>

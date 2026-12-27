@@ -28,6 +28,10 @@ static FHFTraining Run;
 extern "C"
 {
     void begin(int Stage,int Tour) { Run.Begin(Stage);Run.Exploring=Tour!=0; }
+    int kit(int Mask) { return Run.SetKit(Mask); }
+    int knife() { return Run.Knife(); }
+    int stab(int I,float Meters) { return Run.Stab(I,Meters); }
+    int heal() { return Run.StartHeal(); }
     void resume() { Run.Continue(); }
     void resolveEnemy(int I,int Clear) { Run.ResolveEnemy(I,Clear!=0); }
     float originX(int Stage) { return Run.OriginX(Stage); }
@@ -50,13 +54,15 @@ extern "C"
     // Packed copy avoids relying on the platform's bool and struct layout.
     const float* snapshot()
     {
-        static float Values[32+6*10+1+FHFTraining::MaxEnemyShots*10];
+        constexpr int Header=38, Marks=6*10;
+        static float Values[Header+Marks+1+FHFTraining::MaxEnemyShots*10];
         int P=0;
         #define ADD(Field) Values[P++]=static_cast<float>(Run.Field)
         ADD(Stage);ADD(Weapon);ADD(Optic);ADD(Suppressed);ADD(Hits);ADD(Goal);ADD(Shots);ADD(Rounds);
         ADD(Health);ADD(Wave);ADD(Prompt);ADD(Status);ADD(X);ADD(Y);ADD(Z);ADD(Eye);ADD(Seconds);
         ADD(ReloadLeft);ADD(HitLeft);ADD(Recoil);ADD(DamageLeft);ADD(Wind);ADD(Door[0]);ADD(Door[1]);
         ADD(Slide);ADD(Accuracy());ADD(Score());ADD(Medal());ADD(Capacity());ADD(Zoom());ADD(Count());ADD(Exploring);
+        ADD(Kit);ADD(Armor);ADD(Meds);ADD(Slash);ADD(Heal);ADD(Strike);
         #undef ADD
         for(int I=0;I<Run.Count();++I)
         {
@@ -66,7 +72,7 @@ extern "C"
             Values[P++]=float(T.Gun);Values[P++]=float(T.Ammo);
             Values[P++]=T.Muzzle;Values[P++]=T.Reload;
         }
-        P=32+6*10;
+        P=Header+Marks;
         Values[P++]=float(Run.EnemyCount);
         for (int I=0;I<Run.EnemyCount;++I)
         {

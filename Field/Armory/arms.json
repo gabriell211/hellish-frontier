@@ -632,6 +632,194 @@
           "vertices": 552
         }
       ]
+    },
+    "Vest": {
+      "bytes": 1833984,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 336
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 3288
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 8580
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 5316
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 15828
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 768
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 8304
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 14352
+        },
+        {
+          "material": "Car_White",
+          "vertices": 540
+        }
+      ]
+    },
+    "Knife": {
+      "bytes": 542208,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 1884
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 132
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 6432
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 900
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 264
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 3564
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 1356
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1068
+        },
+        {
+          "material": "Cromo",
+          "vertices": 120
+        },
+        {
+          "material": "Rebite",
+          "vertices": 1224
+        }
+      ]
+    },
+    "Medkit": {
+      "bytes": 1004160,
+      "sections": [
+        {
+          "material": "Alvo",
+          "vertices": 324
+        },
+        {
+          "material": "Car_Barrel",
+          "vertices": 8508
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 324
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 11712
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 3468
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 648
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 1428
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 264
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 2076
+        },
+        {
+          "material": "Car_White",
+          "vertices": 2232
+        },
+        {
+          "material": "Giz",
+          "vertices": 396
+        }
+      ]
+    },
+    "KnifeHand": {
+      "bytes": 2257152,
+      "sections": [
+        {
+          "material": "Car_Barrel",
+          "vertices": 1884
+        },
+        {
+          "material": "Car_Brass",
+          "vertices": 132
+        },
+        {
+          "material": "Car_Carbon",
+          "vertices": 9396
+        },
+        {
+          "material": "Car_Edge",
+          "vertices": 900
+        },
+        {
+          "material": "Car_Glove",
+          "vertices": 32760
+        },
+        {
+          "material": "Car_Polymer",
+          "vertices": 3564
+        },
+        {
+          "material": "Car_Sleeve",
+          "vertices": 5988
+        },
+        {
+          "material": "Car_Steel",
+          "vertices": 1356
+        },
+        {
+          "material": "Car_Webbing",
+          "vertices": 12144
+        },
+        {
+          "material": "Car_White",
+          "vertices": 1068
+        },
+        {
+          "material": "Cromo",
+          "vertices": 120
+        },
+        {
+          "material": "Rebite",
+          "vertices": 1224
+        }
+      ]
     }
   }
 }

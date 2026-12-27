@@ -28,6 +28,13 @@ class FHFTraining
 public:
     static constexpr float ReloadDuration=1.45f;
     static constexpr float AttachmentDuration=1.15f;
+    static constexpr int Vest=1, Blade=2, Aid=4, FullKit=Vest|Blade|Aid;
+    static constexpr int VestCapacity=50, Treatment=40;
+    static constexpr float KnifeDuration=.55f, KnifeContact=.20f, KnifeReach=2.10f;
+    static constexpr float HealDuration=1.20f;
+    int Kit=0, Armor=0, Meds=0;
+    float Slash=0, Heal=0;
+    bool Strike=false;
     int Stage=0, Weapon=0, Optic=0, Hits=0, Goal=6, Shots=0, Rounds=12;
     int Health=100, Wave=1, Prompt=0, Status=0;
     bool Suppressed=false, Exploring=false, Running=false;
@@ -45,6 +52,42 @@ public:
     int EnemyCount=0;
     FHFEnemyShot EnemyShots[MaxEnemyShots]{};
 
+    // A new session can restore a saved kit. Once play starts the
+    // combat loadout is locked until the player returns to the armory.
+    bool SetKit(int Mask)
+    {
+        if (Mask<0 || Mask>FullKit || Busy() || (Stage==Arena && !LoadoutWindow)) return false;
+        RestoreKit(Mask);
+        LoadoutWindow=false;
+        return true;
+    }
+    bool Knife()
+    {
+        if (!(Kit&Blade) || Status || Exploring || Stage==3 || Busy() || Cooldown>0) return false;
+        Pending=Strike=LoadoutWindow=false;
+        Running=true;
+        Slash=KnifeDuration;
+        return true;
+    }
+    bool Stab(int I,float Meters)
+    {
+        // Only the renderer knows the nearest unobstructed surface. A miss
+        // or a contact outside blade reach still consumes this swing.
+        if (!Strike) return false;
+        Strike=false;
+        if (!(Kit&Blade) || Status || !(Meters>0 && Meters<=KnifeReach) || !Target(I).Alive) return false;
+        ApplyHit(I,2);
+        return true;
+    }
+    bool StartHeal()
+    {
+        if (Stage!=Arena || !(Kit&Aid) || Meds<=0 || Health<=0 || Health>=100 ||
+            Status || Exploring || Busy() || Cooldown>0) return false;
+        Pending=Strike=LoadoutWindow=false;
+        --Meds;
+        Heal=HealDuration;
+        return true;
+    }
     void ResolveEnemy(int Index,bool Unobstructed)
     {
         if (Stage!=Arena || Status || Index<0 || Index>=EnemyCount) return;
@@ -52,9 +95,15 @@ public:
         if (Shot.Resolved) return;
         Shot.Resolved=true;
         if (!Shot.OnTarget || !Unobstructed || BehindCover(Shot)) return;
-        Health=Health>Shot.Loss ? Health-Shot.Loss : 0;
+        const int Absorbed=Shot.Loss<Armor ? Shot.Loss : Armor;
+        Armor-=Absorbed;
+        const int Wound=Shot.Loss-Absorbed;
+        Health=Health>Wound ? Health-Wound : 0;
         DamageLeft=.36f;
-        if (!Health) Status=2;
+        if (!Health)
+        {
+            Status=2;Slash=Heal=0;Strike=Pending=false;
+        }
     }
     void Continue()
     {
@@ -77,14 +126,15 @@ public:
     }
     void AdjustZoom(int Delta)
     {
-        if (Status || Exploring || Stage==3 || Weapon==1 || ReloadLeft || AttachmentLeft) return;
+        if (Status || Exploring || Stage==3 || Weapon==1 || Busy()) return;
         const float Value=Zoom()+.5f*float(Delta);
         if (Weapon==2) Scopes.Marksman[Optic]=Optic ? Clamp(Value,3,10) : Clamp(Value,2,6);
         else Scopes.Carbine[Optic]=Optic ? Clamp(Value,2,6) : Clamp(Value,1.5f,4);
     }
     void ToggleSuppressor()
     {
-        if (Status || Exploring || Stage==3 || ReloadLeft || AttachmentLeft) return;
+        if (Status || Exploring || Stage==3 || Busy()) return;
+        LoadoutWindow=false;
         AttachmentLeft=AttachmentDuration;
         Pending=false;
     }
@@ -117,11 +167,12 @@ public:
     }
     void Begin(int Index)
     {
-        const int Gun=Weapon, Sight=Optic;
+        const int Gun=Weapon, Sight=Optic, Mask=Kit;
         const bool Quiet=Suppressed;
         const auto Settings=Scopes;
         *this=FHFTraining{};
         Scopes=Settings;
+        RestoreKit(Mask);
         Stage=Index>=0 && Index<Sectors ? Index : 0;
         Goal=Stage==5 ? 8 : Stage==3 ? 4 : Stage==6 ? 3 : Count();
         Equip(Gun,Sight,Quiet);
@@ -131,7 +182,7 @@ public:
     }
     void Equip(int Gun, int Sight, bool Quiet)
     {
-        if (AttachmentLeft) return;
+        if (AttachmentLeft || Slash || Heal) return;
         if (Gun!=Weapon)
         {
             Weapon=Gun>=0 && Gun<3 ? Gun : 0;
@@ -143,13 +194,14 @@ public:
     }
     void Reload()
     {
-        if (!Status && !Exploring && Stage!=3 && Rounds<Capacity() && !ReloadLeft && !AttachmentLeft)
+        if (!Status && !Exploring && Stage!=3 && Rounds<Capacity() && !Busy())
             ReloadLeft=ReloadDuration;
     }
     bool Fire()
     {
         Pending=false;
-        if (Status || Exploring || Stage==3 || Rounds<=0 || ReloadLeft>0 || AttachmentLeft>0 || Cooldown>0) return false;
+        if (Status || Exploring || Stage==3 || Rounds<=0 || Busy() || Cooldown>0) return false;
+        Strike=LoadoutWindow=false;
         Pending=Running=true;
         ++Shots;
         --Rounds;
@@ -161,29 +213,8 @@ public:
     {
         if (!Pending || Status || !Target(I).Alive) return;
         Pending=false;
-        HitLeft=.14f;
         ++Contacts;
-        if (Stage==6)
-        {
-            ++Hits;
-            Flash[I]=.35f;
-            return;
-        }
-        if (Stage==5)
-        {
-            Flash[I]=.19f;
-            Armor[I]-=Weapon==2 ? 2 : 1;
-            if (Armor[I]>0) return;
-        }
-        Down|=1<<I;
-        ++Hits;
-        if (Hits>=Goal) { Status=1; return; }
-        if (Stage==5 && Down==(1<<Count())-1)
-        {
-            ++Wave;
-            Health=int(Clamp(float(Health+22),0,100));
-            NextWave();
-        }
+        ApplyHit(I,Weapon==2 ? 2 : 1);
     }
     FHFMark Target(int I) const
     {
@@ -266,7 +297,9 @@ public:
     void Move(float Dt,float Lateral,float Forward,float Yaw,bool Sprint)
     {
         EnemyCount=0;
+        Strike=false;
         if (Dt<=0) return;
+        LoadoutWindow=false;
         const float Length=Root(Lateral*Lateral+Forward*Forward);
         if (Status==1 && Forward*Sin(Yaw+1.57079633f)-Lateral*Sin(Yaw)<-.01f) Continue();
         if (Status) return;
@@ -283,6 +316,41 @@ public:
     }
 
 private:
+    bool LoadoutWindow=true;
+    bool Busy() const { return ReloadLeft || AttachmentLeft || Slash || Heal; }
+    void RestoreKit(int Mask)
+    {
+        Kit=Mask;
+        Armor=Kit&Vest ? VestCapacity : 0;
+        Meds=Kit&Aid ? 1 : 0;
+    }
+    // Preserve ballistic accuracy. A knife contact can score a training
+    // target but counts as neither a fired round nor a ballistic hit.
+    void ApplyHit(int I,int Power)
+    {
+        HitLeft=.14f;
+        if (Stage==6)
+        {
+            ++Hits;
+            Flash[I]=.35f;
+            return;
+        }
+        if (Stage==5)
+        {
+            Flash[I]=.19f;
+            BotArmor[I]-=Power;
+            if (BotArmor[I]>0) return;
+        }
+        Down|=1<<I;
+        ++Hits;
+        if (Hits>=Goal) { Status=1; return; }
+        if (Stage==5 && Down==(1<<Count())-1)
+        {
+            ++Wave;
+            Health=int(Clamp(float(Health+22),0,100));
+            NextWave();
+        }
+    }
     struct FScopeSettings
     {
         float Carbine[2]{2.f,4.5f};
@@ -290,7 +358,7 @@ private:
     };
     FScopeSettings Scopes;
     struct FBlock { float X,Y,W,D; };
-    int Down=0, Contacts=0, Armor[3]{};
+    int Down=0, Contacts=0, BotArmor[3]{};
     bool Pending=false,Open[2]{};
     float Cooldown=0, Motion=0, Velocity=0, Climb=0, ClimbFrom=0;
     float Attack[3]{}, Flash[3]{}, AimX[3]{}, AimY[3]{};
@@ -367,7 +435,7 @@ private:
         for (int I=0;I<3;I++)
         {
             Attack[I]=3.69f-.44f*Wave+1.17f*I;
-            Armor[I]=Wave<3 ? 1 : 2;
+            BotArmor[I]=Wave<3 ? 1 : 2;
             Ammo[I]=Magazine(I);
             Burst[I]=Fired[I]=0;
             Flash[I]=Muzzle[I]=Reloading[I]=0;
@@ -450,7 +518,10 @@ private:
         const int Remaining=Rounds, HP=Health;
         const float Height=Z, Vertical=Velocity, Camera=Eye, Sliding=Slide;
         const float Refill=ReloadLeft, Thread=AttachmentLeft, Wait=Cooldown, Kick=Recoil;
+        const float Swing=Slash;
         Begin(Index);
+        LoadoutWindow=false;
+        if (Index!=3) Slash=Swing;
         X=WorldX-OriginX(Index);Y=WorldY-OriginY(Index);
         Z=Height;Velocity=Vertical;Eye=Camera;Slide=Sliding;
         ReloadLeft=Refill;AttachmentLeft=Thread;Cooldown=Wait;Recoil=Kick;
@@ -538,6 +609,28 @@ private:
         HitLeft=Clamp(HitLeft-D,0,1);
         Recoil*=1-14*D;
         DamageLeft=Clamp(DamageLeft-D,0,1);
+        if (Slash>0)
+        {
+            constexpr float Contact=KnifeDuration-KnifeContact;
+            const float Before=Slash;
+            Slash-=D;
+            if (Before>Contact && Slash<=Contact+.00001f)
+            {
+                // Latch until the end of Move, not just this substep.
+                Strike=true;
+                if (Slash>Contact) Slash=Contact;
+            }
+            if (Slash<=.00001f) Slash=0;
+        }
+        if (Heal>0)
+        {
+            Heal-=D;
+            if (Heal<=.00001f)
+            {
+                Heal=0;
+                Health=Health+Treatment>100 ? 100 : Health+Treatment;
+            }
+        }
         if (AttachmentLeft>0)
         {
             AttachmentLeft-=D;

@@ -69,7 +69,8 @@ namespace HFAudio
                 ReadClip(TEXT("ImpactRubber.wav")), ReadClip(TEXT("ImpactCloth.wav")),
                 ReadClip(TEXT("ImpactWater.wav")), ReadClip(TEXT("RainEaves.wav")),
                 ReadClip(TEXT("RainLeaves.wav")), ReadClip(TEXT("TireLeak.wav")),
-                ReadClip(TEXT("GlassBreak.wav"))
+                ReadClip(TEXT("GlassBreak.wav")), ReadClip(TEXT("KnifeSwing.wav")),
+                ReadClip(TEXT("Medkit.wav")), ReadClip(TEXT("ArmorHit.wav"))
             };
             static_assert(UE_ARRAY_COUNT(Library) == static_cast<int32>(ECue::Count));
             return Library[static_cast<int32>(Cue)];

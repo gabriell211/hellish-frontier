@@ -102,6 +102,18 @@ const {resolve}=require('node:path');
     });
     assert.ok(protectedSide.blocked>0&&protectedSide.health===100,JSON.stringify(protectedSide));
     await photo('Protecao');
+    const gear=await page.evaluate(()=>{
+      const {w,read,c}=campus;
+      const portraits=Object.values(w.portraits);
+      c.begin(6,0);c.kit(7);
+      const plate=w.strike({...read(),x:2.25,y:4},0,-.03);
+      const miss=w.strike({...read(),x:2.25,y:1},0,-.03);
+      c.begin(5,0);
+      const p=read(),m=p.marks[0];
+      const bot=w.strike({...p,x:m.x,y:m.y-1.6},0,-.18);
+      return [new Set(portraits).size,plate.index,miss.index,bot.index];
+    });
+    assert.deepEqual(gear,[3,0,-1,0]);
     assert.deepEqual(errors,[]);
     console.log('OK connected plaza, bench and live combat',exposed,protectedSide);
   }catch(e){console.error(errors.slice(0,3));throw e}
