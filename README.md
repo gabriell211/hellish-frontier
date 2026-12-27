@@ -6,6 +6,8 @@ Um treino de tiro em primeira pessoa numa vila brasileira depois da chuva. O des
 
 *Captura da prévia WebGL com a interface oculta.* [Impactos na poça](Docs/Gotas.png) · [Capô molhado](Docs/Capo.png) · [Caixotes](Docs/Respingos.png) · [Porta azul](Docs/Porta.png) · [Tronco](Docs/Tronco.png) · [Nublado](Docs/Campo.png) · [Pôr do sol](Docs/Entardecer.png) · [Fachada](Docs/Fachada.png) · [Flores e folhas](Docs/Jardim.png) · [Degraus da igreja](Docs/Escada.png)
 
+[Ver a chuva em movimento com som estéreo](Docs/Chuva-na-Serra.mp4?raw=1) · 4,95 s. O vídeo reúne 99 quadros da prévia WebGL em tempo simulado. A reprodução a 20 quadros por segundo não mede o desempenho do jogo.
+
 ## Novidades da versão 0.2
 
 A porta azul sob a sacada tem aldravas, dobradiças com rebites e painéis de madeira com veios orientados por peça. Repare também na porta da igreja, nas raízes perto do beco e nas cicatrizes dos coqueiros. Os mapas de cor, rugosidade e relevo das duas madeiras e da casca têm resolução de 2048 × 2048.
